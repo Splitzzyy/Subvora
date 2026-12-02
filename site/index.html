@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SubVora · Join the Android beta</title>
-<meta name="description" content="SubVora tracks your subscriptions, reminds you before renewals hit, and shows your real monthly spend across currencies. Join the Android beta on Google Play.">
-<meta property="og:title" content="SubVora · Join the Android beta">
+<title>SubVora · Now on Google Play</title>
+<meta name="description" content="SubVora tracks your subscriptions, reminds you before renewals hit, and shows your real monthly spend across currencies. Now available on Google Play.">
+<meta property="og:title" content="SubVora · Now on Google Play">
 <meta property="og:description" content="Every renewal, before it lands. Track subscriptions, get reminded before charges, see your real spend.">
 <meta property="og:image" content="screens/overview.webp">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -43,7 +43,7 @@
   header .wrap { display: flex; align-items: center; gap: 12px; height: 64px; }
   .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 20px; color: var(--ink); text-decoration: none; }
   .brand img { width: 36px; height: 36px; border-radius: 10px; }
-  .pill { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; padding: 3px 10px; border-radius: 999px; background: color-mix(in srgb, var(--amber) 18%, transparent); color: var(--amber); }
+  .pill { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; padding: 3px 10px; border-radius: 999px; background: color-mix(in srgb, var(--cyan) 18%, transparent); color: var(--accent); }
   header nav { margin-left: auto; }
 
   .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 22px; border-radius: 999px; font-weight: 700; text-decoration: none; transition: transform .15s; }
@@ -78,11 +78,6 @@
 
   /* Join */
   .join { background: linear-gradient(160deg, color-mix(in srgb, var(--violet) 14%, var(--bg)), var(--bg)); }
-  .steps { list-style: none; padding: 0; margin: 28px 0 0; display: grid; gap: 16px; counter-reset: step; }
-  .steps li { counter-increment: step; display: grid; grid-template-columns: 56px 1fr auto; gap: 18px; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 24px; padding: 20px 22px; }
-  .steps li::before { content: counter(step); width: 56px; height: 56px; border-radius: 18px; display: grid; place-items: center; font-weight: 800; font-size: 22px; color: #fff; background: linear-gradient(135deg, var(--violet), var(--cyan)); }
-  .steps h3 { font-size: 19px; margin-bottom: 4px; }
-  .steps p { margin: 0; color: var(--muted); font-size: 15px; }
   .note { margin-top: 20px; padding: 16px 20px; border-radius: 18px; background: color-mix(in srgb, var(--amber) 12%, var(--surface)); border: 1px solid color-mix(in srgb, var(--amber) 35%, transparent); font-size: 15px; }
   .note ul { margin: 6px 0 0; padding-left: 20px; }
 
@@ -104,9 +99,6 @@
     section { padding: 40px 0; }
     .grid { grid-template-columns: 1fr; }
     header .pill { display: none; }
-    .steps li { grid-template-columns: 44px 1fr; }
-    .steps li::before { width: 44px; height: 44px; border-radius: 14px; font-size: 18px; }
-    .steps li .btn { grid-column: 1 / -1; width: 100%; }
   }
   @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .btn { transition: none; } }
 </style>
@@ -116,8 +108,8 @@
 <header>
   <div class="wrap">
     <a class="brand" href="#top"><img src="icon.svg" alt="">SubVora</a>
-    <span class="pill">Android beta</span>
-    <nav><a class="btn btn-primary" href="#join">Join the beta</a></nav>
+    <span class="pill">Live on Google Play</span>
+    <nav><a class="btn btn-primary" href="https://play.google.com/store/apps/details?id=com.subvora.mobile" target="_blank" rel="noopener">Get the app</a></nav>
   </div>
 </header>
 
@@ -129,7 +121,7 @@
         <p class="lead">SubVora keeps every subscription you pay for in one place, reminds you before the next charge,
           and shows what you really spend each month, even when you pay in more than one currency.</p>
         <div class="actions">
-          <a class="btn btn-primary" href="#join">Join the beta on Google Play</a>
+          <a class="btn btn-primary" href="https://play.google.com/store/apps/details?id=com.subvora.mobile" target="_blank" rel="noopener">Get it on Google Play</a>
           <a class="btn btn-tonal" href="#screens">See the app</a>
         </div>
         <p class="meta">Android 7.0 or newer · Free · No ads, no tracking SDKs</p>
@@ -164,7 +156,7 @@
   <section id="screens">
     <div class="wrap">
       <h2>A look at the app</h2>
-      <p class="lead">Real screens from the current beta, with demo data.</p>
+      <p class="lead">Real screens from the app, with demo data.</p>
       <div class="shots" tabindex="0" aria-label="App screenshots, scroll sideways">
         <figure><div class="phone"><img src="screens/overview.webp" width="540" height="1150" loading="lazy"
           alt="Overview: monthly spend total with Week, Month and Year toggle, and the Due soon list"></div>
@@ -187,32 +179,17 @@
 
   <section id="join" class="join">
     <div class="wrap">
-      <h2>Join the beta</h2>
-      <p class="lead">The beta runs through Google Play's testing program. It takes about two minutes. Use the same
-        Google account for all three steps: the one signed in to the Play Store on your phone.</p>
-      <ol class="steps">
-        <li>
-          <div><h3>Join the testers group</h3>
-            <p>Google lets testers in through this group. Open it and tap <strong>Join group</strong>.</p></div>
-          <a class="btn btn-tonal" href="https://groups.google.com/g/subvora-testers" target="_blank" rel="noopener">Open Google Group</a>
-        </li>
-        <li>
-          <div><h3>Become a tester</h3>
-            <p>Opt in to the testing program, then tap <strong>Become a tester</strong>.</p></div>
-          <a class="btn btn-tonal" href="https://play.google.com/apps/testing/com.subvora.mobile" target="_blank" rel="noopener">Become a tester</a>
-        </li>
-        <li>
-          <div><h3>Install from Google Play</h3>
-            <p>Open SubVora on the Play Store and tap <strong>Install</strong>. Then create an account inside the app.</p></div>
-          <a class="btn btn-primary" href="https://play.google.com/store/apps/details?id=com.subvora.mobile" target="_blank" rel="noopener">Get it on Google Play</a>
-        </li>
-      </ol>
+      <h2>SubVora is live</h2>
+      <p class="lead">SubVora is out of beta and available to everyone on Google Play. Install it, create an account
+        inside the app, and add your first subscription.</p>
+      <div class="actions" style="margin-top: 28px">
+        <a class="btn btn-primary" href="https://play.google.com/store/apps/details?id=com.subvora.mobile" target="_blank" rel="noopener">Get it on Google Play</a>
+      </div>
       <div class="note">
-        <strong>If the Play Store says the app isn't available</strong>
+        <strong>Were you a beta tester?</strong>
         <ul>
-          <li>Check that you joined the group and opted in with the same Google account the Play Store uses.</li>
-          <li>Wait a few minutes after opting in, then open the Play Store link again. Access can take a little while to appear.</li>
-          <li>Already using the APK from GitHub? Installing from Play updates the same app. If Play refuses, uninstall the old copy first:
+          <li>You don't need to do anything. Your installed copy keeps updating from the Play Store.</li>
+          <li>Using the APK from GitHub? Installing from Play updates the same app. If Play refuses, uninstall the old copy first:
             your subscriptions are stored on the server, so you only need to sign in again.</li>
         </ul>
       </div>
@@ -222,14 +199,12 @@
   <section id="faq">
     <div class="wrap">
       <h2>Questions</h2>
-      <details><summary>What does "beta" mean here?</summary>
-        <p>The app works and is used every day, but it is still changing. Updates arrive through the Play Store as usual. Things may move around between versions.</p></details>
       <details><summary>How do I send feedback or report a bug?</summary>
-        <p>Post in the <a href="https://groups.google.com/g/subvora-testers">testers group</a> or email
-          <a href="mailto:gaurav2000ashish@gmail.com?subject=SubVora%20beta%20feedback">gaurav2000ashish@gmail.com</a>.
-          A screenshot and what you tapped help most. You can also leave private feedback on the Play Store listing.</p></details>
+        <p>Email
+          <a href="mailto:gaurav2000ashish@gmail.com?subject=SubVora%20feedback">gaurav2000ashish@gmail.com</a>.
+          A screenshot and what you tapped help most. You can also leave a review on the Play Store listing.</p></details>
       <details><summary>Do I need a Google Play account?</summary>
-        <p>Yes for the beta, since it is delivered by Google Play. Prefer not to? The
+        <p>Not necessarily. Google Play is the easiest way to install and stay updated, but the
           <a href="https://github.com/Splitzzyy/Subvora/releases/latest">APK on GitHub Releases</a> installs the same app directly.</p></details>
       <details><summary>Is there an iPhone version?</summary>
         <p>Not yet. SubVora is Android only for now.</p></details>
