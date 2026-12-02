@@ -44,6 +44,8 @@
   .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 20px; color: var(--ink); text-decoration: none; }
   .brand img { width: 36px; height: 36px; border-radius: 10px; }
   .pill { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; padding: 3px 10px; border-radius: 999px; background: color-mix(in srgb, var(--cyan) 18%, transparent); color: var(--accent); }
+  .pill::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; vertical-align: 1px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 0 rgba(34, 197, 94, .6); animation: live 2s infinite; }
+  @keyframes live { 70% { box-shadow: 0 0 0 6px rgba(34, 197, 94, 0); } 100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); } }
   header nav { margin-left: auto; }
 
   .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 22px; border-radius: 999px; font-weight: 700; text-decoration: none; transition: transform .15s; }
@@ -98,9 +100,9 @@
   @media (max-width: 560px) {
     section { padding: 40px 0; }
     .grid { grid-template-columns: 1fr; }
-    header .pill { display: none; }
+    header .pill .long { display: none; }
   }
-  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .btn { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .btn { transition: none; } .pill::before { animation: none; } }
 </style>
 </head>
 <body>
@@ -108,7 +110,7 @@
 <header>
   <div class="wrap">
     <a class="brand" href="#top"><img src="icon.svg" alt="">SubVora</a>
-    <span class="pill">Live on Google Play</span>
+    <span class="pill">Live<span class="long"> on Google Play</span></span>
     <nav><a class="btn btn-primary" href="https://play.google.com/store/apps/details?id=com.subvora.mobile" target="_blank" rel="noopener">Get the app</a></nav>
   </div>
 </header>
