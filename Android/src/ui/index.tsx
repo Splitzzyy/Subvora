@@ -1,5 +1,5 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { useContext, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import {
   Animated, Easing, Keyboard, Pressable, Switch, Text as RNText, TextInput, useWindowDimensions, View,
   type ColorValue, type PressableProps, type StyleProp, type TextInputProps, type TextProps, type ViewStyle,
@@ -12,7 +12,8 @@ import { useIsFocused } from 'expo-router';
 import { ExpressiveLoadingIndicator, RingMark } from './brand';
 import { useObstruction } from './obstructions';
 import { useReveal } from './reveal';
-import { useTabBarClearance } from './tabBar';
+import { TabBarFabContext } from './tabBar';
+import { passwordChecks } from '@/lib/logic';
 
 export type IconName = React.ComponentProps<typeof MaterialCommunityIcons>['name'];
 export const Icon = MaterialCommunityIcons;
@@ -166,29 +167,45 @@ export function IconButton({ icon, onPress, label, tone = 'standard', disabled }
 }
 
 /**
- * FAB, bottom-right. Extended (icon and label) by default; `compact` is the 56dp square-ish button
- * with the label for TalkBack only, for lists where a wide button would sit on the last row.
- * Squarer when pressed, through Tap's morph.
+ * FAB. Extended (icon and label) by default; `compact` is the 56dp square-ish button with the label
+ * for TalkBack only. On a tab screen it is drawn beside the floating tab bar instead of over the
+ * list, so it never covers a row's date or button; elsewhere it floats bottom-right.
  */
 export function Fab({ icon, label, onPress, disabled, compact }: { icon: IconName; label: string; onPress: () => void; disabled?: boolean; compact?: boolean }) {
-  const { colors } = useTheme();
+  const host = useContext(TabBarFabContext);
   // Tab screens stay mounted, so "on screen" is focus, not mount.
-  useObstruction('fab', useIsFocused());
-  const tabBar = useTabBarClearance();
+  const focused = useIsFocused();
+  const press = useRef(onPress);
+  useEffect(() => { press.current = onPress; });
+  useEffect(() => {
+    if (!host || !focused) return;
+    host({ icon, label, disabled, onPress: () => press.current() });
+    return () => host(null);
+  }, [host, focused, icon, label, disabled]);
+  useObstruction('fab', !host && focused);
+  if (host) return null;
   return (
-    <View style={{ position: 'absolute', right: space.lg, bottom: space.lg + tabBar }}>
-      <Tap
-        accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!disabled }} onPress={onPress} disabled={disabled}
-        radius={shape.medium} pressedRadius={shape.large}
-        style={{
-          minHeight: 56, minWidth: 56, paddingHorizontal: compact ? 0 : space.xl, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.md,
-          backgroundColor: colors.primaryContainer, elevation: 3, opacity: disabled ? 0.6 : 1,
-        }}
-      >
-        <Icon name={icon} size={24} color={colors.onPrimaryContainer} />
-        {compact ? null : <Text variant="titleMediumEmphasized" color={colors.onPrimaryContainer}>{label}</Text>}
-      </Tap>
+    <View style={{ position: 'absolute', right: space.lg, bottom: space.lg }}>
+      <FabButton icon={icon} label={label} onPress={onPress} disabled={disabled} compact={compact} />
     </View>
+  );
+}
+
+/** The FAB itself, squarer when pressed through Tap's morph. */
+export function FabButton({ icon, label, onPress, disabled, compact = true }: { icon: IconName; label: string; onPress: () => void; disabled?: boolean; compact?: boolean }) {
+  const { colors } = useTheme();
+  return (
+    <Tap
+      accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!disabled }} onPress={onPress} disabled={disabled}
+      radius={shape.medium} pressedRadius={shape.large}
+      style={{
+        minHeight: 56, minWidth: 56, paddingHorizontal: compact ? 0 : space.xl, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.md,
+        backgroundColor: colors.primaryContainer, elevation: 3, opacity: disabled ? 0.6 : 1,
+      }}
+    >
+      <Icon name={icon} size={24} color={colors.onPrimaryContainer} />
+      {compact ? null : <Text variant="titleMediumEmphasized" color={colors.onPrimaryContainer}>{label}</Text>}
+    </Tap>
   );
 }
 
@@ -467,6 +484,44 @@ export function TextField({ label, error, supporting, secure, style, ref, ...pro
       </Pressable>
       {error ? <Text variant="labelMedium" color={colors.error} accessibilityLiveRegion="polite" style={{ paddingHorizontal: space.lg }}>{error}</Text>
         : supporting ? <Text variant="labelMedium" color={colors.onSurfaceVariant} style={{ paddingHorizontal: space.lg }}>{supporting}</Text> : null}
+    </View>
+  );
+}
+
+/** M3 search bar: a full pill with the magnifier, and a clear button once there is text. */
+export function SearchBar({ value, onChangeText, placeholder }: { value: string; onChangeText: (value: string) => void; placeholder: string }) {
+  const { colors } = useTheme();
+  const input = useRef<TextInput>(null);
+  return (
+    <Pressable accessible={false} importantForAccessibility="no" onPress={() => input.current?.focus()} style={{
+      flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 56, borderRadius: shape.full,
+      backgroundColor: colors.surfaceContainerHigh, paddingLeft: space.lg, paddingRight: space.xs,
+    }}>
+      <Icon name="magnify" size={24} color={colors.onSurfaceVariant} />
+      <TextInput
+        ref={input} value={value} onChangeText={onChangeText} placeholder={placeholder} accessibilityLabel={placeholder}
+        autoCapitalize="none" autoCorrect={false} returnKeyType="search"
+        placeholderTextColor={colors.onSurfaceVariant} cursorColor={colors.primary} selectionColor={colors.primary}
+        style={[typescale.bodyLarge, { flex: 1, color: colors.onSurface, paddingVertical: space.sm, paddingHorizontal: 0 }]}
+      />
+      {value ? <IconButton icon="close" label="Clear search" onPress={() => { onChangeText(''); input.current?.focus(); }} /> : null}
+    </Pressable>
+  );
+}
+
+/** The new-password rules as a checklist that ticks off while typing, under the field. */
+export function PasswordRules({ password }: { password: string }) {
+  const { colors } = useTheme();
+  const checks = passwordChecks(password);
+  return (
+    <View accessible accessibilityLabel={`Password needs: ${checks.map((c) => `${c.label}, ${c.met ? 'done' : 'not yet'}`).join('; ')}`}
+      style={{ gap: space.xxs, paddingHorizontal: space.lg }}>
+      {checks.map((c) => (
+        <View key={c.label} style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+          <Icon name={c.met ? 'check-circle' : 'circle-outline'} size={16} color={c.met ? colors.primary : colors.onSurfaceVariant} />
+          <Text variant="labelMedium" color={c.met ? colors.onSurface : colors.onSurfaceVariant}>{c.label}</Text>
+        </View>
+      ))}
     </View>
   );
 }

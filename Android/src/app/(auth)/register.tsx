@@ -3,11 +3,15 @@ import { useRef, useState } from 'react';
 import type { TextInput } from 'react-native';
 import { authApi, errorMessage } from '@/api';
 import * as haptics from '@/lib/haptics';
-import { PASSWORD_HINT } from '@/lib/logic';
+import { isEmailAddress, passwordChecks } from '@/lib/logic';
 import { requestReminderPermission } from '@/lib/reminders';
 import { useSession } from '@/lib/session';
-import { Banner, Button, TextField } from '@/ui';
+import { Banner, Button, PasswordRules, TextField } from '@/ui';
 import { AuthScaffold } from '@/ui/layout';
+
+const EMAIL_ERROR = 'Enter an email address like name@example.com.';
+const PASSWORD_ERROR = 'Your password needs everything on the list below.'; // pragma: allowlist secret
+const MISMATCH = 'Passwords do not match.';
 
 export default function Register() {
   const { signIn } = useSession();
@@ -16,16 +20,27 @@ export default function Register() {
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  /** A mismatch belongs under the field that has to change, not in a banner above the form. */
+  // Each problem under the field that has to change, as soon as it is known - not in a banner
+  // above the form after a round trip.
+  const [emailError, setEmailError] = useState<string | null>(null);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
   const [confirmError, setConfirmError] = useState<string | null>(null);
   const passwordField = useRef<TextInput>(null);
   const confirmField = useRef<TextInput>(null);
 
   const register = async () => {
     setError(null);
-    if (password !== confirm) {
+    const problems = {
+      email: isEmailAddress(email) ? null : EMAIL_ERROR,
+      password: passwordChecks(password).every((c) => c.met) ? null : PASSWORD_ERROR,
+      confirm: password === confirm ? null : MISMATCH,
+    };
+    setEmailError(problems.email);
+    setPasswordError(problems.password);
+    setConfirmError(problems.confirm);
+    if (problems.email || problems.password || problems.confirm) {
       haptics.reject();
-      return setConfirmError('Passwords do not match.');
+      return;
     }
     setBusy(true);
     try {
@@ -51,12 +66,15 @@ export default function Register() {
   return (
     <AuthScaffold title="Create account" subtitle="Track subscriptions, see your burn rate, never miss a renewal.">
       {error ? <Banner tone="error" text={error} actionLabel={error === 'Please log in to continue.' ? 'Sign in' : undefined} onAction={() => router.back()} /> : null}
-      <TextField label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} autoComplete="email" textContentType="emailAddress" keyboardType="email-address"
+      <TextField label="Email" value={email} onChangeText={(v) => { setEmail(v); setEmailError(null); }} autoCapitalize="none" autoCorrect={false} autoComplete="email" textContentType="emailAddress" keyboardType="email-address"
+        error={emailError} onBlur={() => { if (email.trim() && !isEmailAddress(email)) setEmailError(EMAIL_ERROR); }}
         returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => passwordField.current?.focus()} />
-      <TextField ref={passwordField} label="Password" value={password} onChangeText={(v) => { setPassword(v); setConfirmError(null); }} secure autoComplete="new-password"
-        supporting={PASSWORD_HINT} returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => confirmField.current?.focus()} />
+      <TextField ref={passwordField} label="Password" value={password} onChangeText={(v) => { setPassword(v); setPasswordError(null); setConfirmError(null); }} secure autoComplete="new-password"
+        error={passwordError} returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => confirmField.current?.focus()} />
+      <PasswordRules password={password} />
       <TextField ref={confirmField} label="Confirm password" value={confirm} onChangeText={(v) => { setConfirm(v); setConfirmError(null); }} secure autoComplete="new-password"
-        error={confirmError} returnKeyType="go" onSubmitEditing={() => { if (!busy && email.trim() && password && confirm) void register(); }} />
+        error={confirmError} onBlur={() => { if (confirm && confirm !== password) setConfirmError(MISMATCH); }}
+        returnKeyType="go" onSubmitEditing={() => { if (!busy && email.trim() && password && confirm) void register(); }} />
       <Button label="Create account" size="lg" onPress={register} loading={busy} disabled={!email.trim() || !password || !confirm} />
       <Button label="I already have an account" variant="text" onPress={() => router.back()} />
     </AuthScaffold>

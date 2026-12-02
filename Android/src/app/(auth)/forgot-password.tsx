@@ -3,11 +3,10 @@ import { useRef, useState } from 'react';
 import type { TextInput } from 'react-native';
 import { authApi, fieldErrorMessage, isStatus, writeErrorMessage } from '@/api';
 import { useOffline } from '@/lib/hooks';
-import { PASSWORD_HINT } from '@/lib/logic';
 import { requestReminderPermission } from '@/lib/reminders';
 import { useSession } from '@/lib/session';
 import { clearFailures } from '@/lib/signInAttempts';
-import { Banner, Button, OfflineBanner, TextField } from '@/ui';
+import { Banner, Button, OfflineBanner, PasswordRules, TextField } from '@/ui';
 import { AuthScaffold } from '@/ui/layout';
 import { useSnackbar } from '@/ui/snackbar';
 
@@ -87,7 +86,8 @@ export default function ForgotPassword() {
           <TextField label="6-digit code" value={code} onChangeText={(v) => setCode(v.replace(/\D/g, '').slice(0, 6))} keyboardType="number-pad" autoComplete="one-time-code"
             returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => passwordField.current?.focus()} />
           <TextField ref={passwordField} label="New password" value={newPassword} onChangeText={setNewPassword} secure autoComplete="new-password"
-            supporting={PASSWORD_HINT} returnKeyType="done" onSubmitEditing={() => { if (canReset) void reset(); }} />
+            returnKeyType="done" onSubmitEditing={() => { if (canReset) void reset(); }} />
+          <PasswordRules password={newPassword} />
           <Button label="Reset password" size="lg" onPress={reset} loading={busy} disabled={offline || code.length !== 6 || !newPassword} />
           <Button label="Send a new code" variant="text" onPress={requestCode} disabled={busy || offline} />
         </>

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Linking, View } from 'react-native';
 import { API_BASE_URL, categoriesApi, isRetryable, paymentSourcesApi, subscriptionsApi, usersApi, writeErrorMessage } from '@/api';
 import { CACHE_KEYS } from '@/lib/cache';
-import { CURRENCIES, currencyOption } from '@/lib/currencies';
+import { currencyOption, currencyOptions } from '@/lib/currencies';
 import * as haptics from '@/lib/haptics';
 import { useLoader, useOffline } from '@/lib/hooks';
 import { asyncState } from '@/lib/loading';
@@ -46,7 +46,8 @@ export default function Settings() {
   useFocusEffect(useCallback(() => { void reminderPermission().then(setPermission); }, []));
 
   const currency = profile?.preferredCurrency ?? '';
-  const currencies = currency && !CURRENCIES.some((c) => c.value === currency) ? [currencyOption(currency), ...CURRENCIES] : CURRENCIES;
+  // The home currency and the ones already in use first: nobody should scroll past forty to find theirs.
+  const currencies = currencyOptions([currency, ...(subs ?? []).map((s) => s.currency)]);
   const defaultDays = profile?.defaultAlertDaysAdvance ?? SERVER_DEFAULT_DAYS;
   const dayOptions = [...new Set([...PRESET_DAYS, defaultDays])].sort((a, b) => a - b);
 

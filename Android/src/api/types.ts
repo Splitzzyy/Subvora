@@ -101,9 +101,13 @@ export interface BurnRate {
   homeCurrency: string;
   unresolvedSubscriptionIds: string[];
   oldestRateFetchedAt: string | null;
-  byCategory: { categoryId: string | null; categoryName: string; monthlyAmount: number }[];
+  /** weeklyAmount and yearlyAmount are absent from an older API or cache: Home then shows the monthly figures. */
+  byCategory: { categoryId: string | null; categoryName: string; monthlyAmount: number; weeklyAmount?: number; yearlyAmount?: number }[];
   /** paymentSourceType is null for the unassigned bucket, and absent from an older API or cache. */
-  byPaymentSource: { paymentSourceId: string | null; paymentSourceLabel: string; paymentSourceType?: PaymentSourceType | null; monthlyAmount: number }[];
+  byPaymentSource: {
+    paymentSourceId: string | null; paymentSourceLabel: string; paymentSourceType?: PaymentSourceType | null;
+    monthlyAmount: number; weeklyAmount?: number; yearlyAmount?: number;
+  }[];
 }
 
 export interface UserProfile {

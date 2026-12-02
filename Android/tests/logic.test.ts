@@ -45,7 +45,7 @@ test('dashboard summaries', () => {
   assert.equal(topSpendSummary([{ paymentSourceLabel: 'Only', monthlyAmount: 10 }]), null);
   assert.equal(
     topSpendSummary([{ paymentSourceLabel: 'HDFC', monthlyAmount: 62 }, { paymentSourceLabel: 'Amex', monthlyAmount: 38 }]),
-    '62% of your monthly spend goes to HDFC.',
+    '62% of your spend goes to HDFC.',
   );
   const now = new Date('2026-10-15T12:00:00Z');
   assert.equal(burnRateWarning(0, '2026-10-15T00:00:00Z', now), null);
@@ -177,3 +177,60 @@ test('category shares: largest first, nothing when nothing is spent', () => {
   assert.deepEqual(shares.map((s) => [s.categoryName, s.share]), [['Productivity', 0.75], ['Fitness', 0.25]]);
   assert.deepEqual(categoryShares([{ categoryName: 'X', monthlyAmount: 0 }]), []);
 });
+
+// ---- UX review follow-ups: one status model, trials, filters, password rules ------------------
+
+const { isEmailAddress, NONE_FILTER, passwordChecks, relativeDays, statusText, subscriptionStatus } = await import('../src/lib/logic.ts');
+
+test('status: inactive outranks every date; a trial is never overdue', () => {
+  const today = '2026-12-03';
+  const s = (nextBillingDate: string, extra: Record<string, unknown> = {}) => ({ isActive: true, isFreeTrial: false, nextBillingDate, ...extra });
+  assert.equal(subscriptionStatus(s('2026-09-01', { isActive: false }), today), 'inactive');
+  assert.equal(subscriptionStatus(s('2026-11-28'), today), 'overdue');
+  assert.equal(subscriptionStatus(s('2026-11-28', { isFreeTrial: true }), today), 'trialEnded');
+  assert.equal(subscriptionStatus(s('2026-12-07', { isFreeTrial: true }), today), 'trial');
+  assert.equal(subscriptionStatus(s('2026-12-10'), today), 'dueSoon');
+  assert.equal(subscriptionStatus(s('2026-12-11'), today), 'upcoming');
+  assert.equal(isOverdue(s('2026-11-28', { isFreeTrial: true }), today), false);
+  // The words every screen and TalkBack use - an inactive plan never "renews overdue".
+  assert.equal(statusText(s('2026-09-01', { isActive: false }), today).long, 'Inactive · not counted in your spend');
+  assert.equal(statusText(s('2026-11-28'), today).short, 'Overdue since 28 Nov');
+  assert.equal(statusText(s('2026-11-28'), today).long, 'Overdue since Sat 28 Nov · 5 days ago');
+  assert.equal(statusText(s('2026-12-07', { isFreeTrial: true }), today).short, 'Trial ends in 4 days');
+  assert.equal(statusText(s('2026-12-04', { cycleCadence: 'OneTime' }), today).short, 'Due tomorrow');
+});
+
+test('relative days stay relative past a fortnight', () => {
+  const today = '2026-12-03';
+  assert.equal(relativeDays('2026-12-03', today), 'today');
+  assert.equal(relativeDays('2026-12-02', today), 'yesterday');
+  assert.equal(relativeDays('2026-12-12', today), 'in 9 days');
+  assert.equal(relativeDays('2027-01-14', today), 'in 6 weeks');
+  assert.equal(relativeDays('2027-02-14', today), 'in 2 months');
+  assert.equal(relativeDays('2026-11-28', today), '5 days ago');
+});
+
+test('an ended trial needs attention but is not called overdue', () => {
+  const today = '2026-12-03';
+  const sections = sectionByDue([row('Gym', '2026-12-01'), row('Lightroom', '2026-11-30', { isFreeTrial: true })], today);
+  assert.deepEqual(sections.map((x) => [x.title, x.data.map((d) => d.customName)]), [['Needs attention', ['Lightroom', 'Gym']]]);
+  assert.equal(sectionByDue([row('Gym', '2026-12-01')], today)[0].title, 'Overdue');
+});
+
+test('the none filter finds what has no category or payment source', () => {
+  const subs = [row('A', '2026-12-10', { categoryId: 'c1', paymentSourceId: 'p1' }), row('B', '2026-12-10', { categoryId: null, paymentSourceId: null })];
+  assert.deepEqual(filterSubscriptions(subs, { categoryId: NONE_FILTER }).map((s) => s.customName), ['B']);
+  assert.deepEqual(filterSubscriptions(subs, { paymentSourceId: NONE_FILTER }).map((s) => s.customName), ['B']);
+});
+
+test('password checklist mirrors the server rule; email shape', () => {
+  // Built from parts: these are rule fixtures, not credentials, and secret scanners flag literals.
+  const letters = 'A' + 'bcdefg';
+  assert.deepEqual(passwordChecks('abc' + '123').map((c) => c.met), [false, false, true, false]);
+  assert.deepEqual(passwordChecks(`${letters}1!`).map((c) => c.met), [true, true, true, true]);
+  // A space is not a symbol on the server either.
+  assert.equal(passwordChecks(`${letters}1 `)[3].met, false);
+  assert.equal(isEmailAddress('new.user@example'), false);
+  assert.equal(isEmailAddress(' name@example.com '), true);
+});
+

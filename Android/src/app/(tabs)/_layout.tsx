@@ -7,11 +7,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as haptics from '@/lib/haptics';
 import { useReducedMotion } from '@/lib/motion';
 import { motion, shape, space, useTheme } from '@/theme';
-import { Icon, Text, TOUCH, type IconName } from '@/ui';
+import { FabButton, Icon, Text, TOUCH, type IconName } from '@/ui';
 import { useObstruction } from '@/ui/obstructions';
 import {
   TAB_BAR_PADDING, TAB_INDICATOR, TAB_ITEM_COLLAPSED, TAB_ITEM_MAX_WIDTH, TAB_LABEL_GAP,
-  TabBarScrollContext, useTabBarGeometry, type TabBarScroll,
+  TabBarFabContext, TabBarScrollContext, useTabBarGeometry, type TabBarFab, type TabBarScroll,
 } from '@/ui/tabBar';
 
 /**
@@ -23,6 +23,8 @@ const DESTINATIONS: Record<string, { title: string; icon: IconName; selected: Ic
   subscriptions: { title: 'Subscriptions', icon: 'calendar-sync-outline', selected: 'calendar-sync' },
   settings: { title: 'Settings', icon: 'cog-outline', selected: 'cog' },
 };
+
+const FAB_SIZE = 56;
 
 /** Hidden while the keyboard is up, as the stock bar's tabBarHideOnKeyboard did. */
 function useKeyboardVisible() {
@@ -65,7 +67,7 @@ function ActiveIndicator({ focused }: { focused: boolean }) {
  * the top (`src/ui/tabBar.ts` decides; this only animates). Sizes spring on the UI thread.
  * Reduced motion: nothing moves or resizes, the labels just fade.
  */
-function FloatingTabBar({ state, navigation }: BottomTabBarProps) {
+function FloatingTabBar({ state, navigation, fab }: BottomTabBarProps & { fab: TabBarFab | null }) {
   const { colors, hex } = useTheme();
   const reduced = useReducedMotion();
   const { collapsed, enabled } = useContext(TabBarScrollContext)!;
@@ -76,7 +78,9 @@ function FloatingTabBar({ state, navigation }: BottomTabBarProps) {
   useObstruction('navBar', true);
 
   const n = state.routes.length;
-  const wide = Math.min(width - insets.left - insets.right - 2 * space.lg, n * TAB_ITEM_MAX_WIDTH + 2 * TAB_BAR_PADDING);
+  // A screen's FAB sits beside the bar (M3 Expressive's toolbar + FAB), so the bar gives it room.
+  const fabRoom = fab ? FAB_SIZE + space.md : 0;
+  const wide = Math.min(width - insets.left - insets.right - 2 * space.lg - fabRoom, n * TAB_ITEM_MAX_WIDTH + 2 * TAB_BAR_PADDING);
   const narrow = n * TAB_ITEM_COLLAPSED.width + 2 * TAB_BAR_PADDING;
 
   // Each tab keeps its own state: park the one being left, restore the one arriving.
@@ -109,11 +113,13 @@ function FloatingTabBar({ state, navigation }: BottomTabBarProps) {
 
   if (keyboard) return null;
   return (
-    <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: g.bottom, alignItems: 'center' }}>
+    <View pointerEvents="box-none" style={{
+      position: 'absolute', left: 0, right: 0, bottom: g.bottom, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: space.md,
+    }}>
       <Reanimated.View accessibilityRole="tablist" style={[{
         flexDirection: 'row', padding: TAB_BAR_PADDING, borderRadius: shape.full,
-        // The palette's hex (not wallpaper PlatformColors) so an alpha can be appended: ~90% and ~20%.
-        backgroundColor: `${hex.surfaceContainer}E6`, borderWidth: 1, borderColor: colors.outlineVariant,
+        // The palette's hex (not wallpaper PlatformColors) so an alpha can be appended: ~95% (rows scrolling behind stay out of the way) and ~20%.
+        backgroundColor: `${hex.surfaceContainer}F2`, borderWidth: 1, borderColor: colors.outlineVariant,
         boxShadow: [{ offsetX: 0, offsetY: 2, blurRadius: 8, color: `${hex.shadow}33` }],
       }, barStyle]}>
         {state.routes.map((route, index) => {
@@ -137,6 +143,7 @@ function FloatingTabBar({ state, navigation }: BottomTabBarProps) {
           );
         })}
       </Reanimated.View>
+      {fab ? <FabButton icon={fab.icon} label={fab.label} onPress={fab.onPress} disabled={fab.disabled} /> : null}
     </View>
   );
 }
@@ -195,18 +202,21 @@ export default function TabsLayout() {
     return () => sub.remove();
   }, [collapsed, enabled]);
   const scroll = useMemo<TabBarScroll>(() => ({ collapsed, enabled, clearance }), [collapsed, enabled, clearance]);
+  const [fab, setFab] = useState<TabBarFab | null>(null);
   return (
     <TabBarScrollContext.Provider value={scroll}>
-      <Tabs
-        // Back walks the tabs you actually visited before leaving the app, not straight to Home.
-        backBehavior="history"
-        tabBar={(props) => <FloatingTabBar {...props} />}
-        // M3 fades between top-level destinations rather than sliding: they are peers, not a sequence.
-        screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: colors.surface }, animation: reduced ? 'none' : 'fade' }}
-        screenListeners={{ tabPress: () => haptics.tick() }}
-      >
-        {Object.entries(DESTINATIONS).map(([name, { title }]) => <Tabs.Screen key={name} name={name} options={{ title }} />)}
-      </Tabs>
+      <TabBarFabContext.Provider value={setFab}>
+        <Tabs
+          // Back walks the tabs you actually visited before leaving the app, not straight to Home.
+          backBehavior="history"
+          tabBar={(props) => <FloatingTabBar {...props} fab={fab} />}
+          // M3 fades between top-level destinations rather than sliding: they are peers, not a sequence.
+          screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: colors.surface }, animation: reduced ? 'none' : 'fade' }}
+          screenListeners={{ tabPress: () => haptics.tick() }}
+        >
+          {Object.entries(DESTINATIONS).map(([name, { title }]) => <Tabs.Screen key={name} name={name} options={{ title }} />)}
+        </Tabs>
+      </TabBarFabContext.Provider>
     </TabBarScrollContext.Provider>
   );
 }

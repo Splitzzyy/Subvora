@@ -319,6 +319,10 @@ public class BurnRateCalculatorTests
         var streaming = result.ByCategory.Single(c => c.CategoryId == streamingCategoryId);
         Assert.Equal("Streaming", streaming.CategoryName);
         Assert.Equal(60m, streaming.MonthlyAmount);
+        // Per week and per year from the same annual figure, so Home's period switch moves the
+        // breakdowns with the headline: 720 a year is 13.85 a week, not 60 / 4.
+        Assert.Equal(720m, streaming.YearlyAmount);
+        Assert.Equal(13.85m, streaming.WeeklyAmount);
         var utilities = result.ByCategory.Single(c => c.CategoryId == utilitiesCategoryId);
         Assert.Equal("Utilities", utilities.CategoryName);
         Assert.Equal(30m, utilities.MonthlyAmount);

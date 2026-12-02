@@ -144,4 +144,32 @@ public class PaymentSourcesControllerTests : IClassFixture<ApiWebApplicationFact
         var secondDelete = await client.DeleteAsync($"/api/v1/payment-sources/{created.Id}");
         Assert.Equal(HttpStatusCode.NotFound, secondDelete.StatusCode);
     }
+
+    [Fact]
+    public async Task CreatePaymentSource_WithALabelAlreadyInUse_Returns409()
+    {
+        var client = await CreateAuthenticatedClientAsync($"ps-dup-{Guid.NewGuid()}@example.com");
+        await client.PostAsJsonAsync("/api/v1/payment-sources", new CreatePaymentSourceRequest { Label = "HDFC Credit Card", SourceType = PaymentSourceType.Card }, JsonOptions);
+
+        var duplicate = await client.PostAsJsonAsync("/api/v1/payment-sources", new CreatePaymentSourceRequest { Label = " hdfc credit card ", SourceType = PaymentSourceType.Card }, JsonOptions);
+
+        Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
+        var list = await client.GetFromJsonAsync<List<PaymentSourceDto>>("/api/v1/payment-sources", JsonOptions);
+        Assert.Single(list!);
+    }
+
+    [Fact]
+    public async Task UpdatePaymentSource_RenamedToALabelInUse_Returns409_ButKeepingItsOwnLabelSucceeds()
+    {
+        var client = await CreateAuthenticatedClientAsync($"ps-dup-upd-{Guid.NewGuid()}@example.com");
+        await client.PostAsJsonAsync("/api/v1/payment-sources", new CreatePaymentSourceRequest { Label = "Visa", SourceType = PaymentSourceType.Card }, JsonOptions);
+        var amex = await (await client.PostAsJsonAsync("/api/v1/payment-sources", new CreatePaymentSourceRequest { Label = "Amex", SourceType = PaymentSourceType.Card }, JsonOptions))
+            .Content.ReadFromJsonAsync<PaymentSourceDto>(JsonOptions);
+
+        var rename = await client.PutAsJsonAsync($"/api/v1/payment-sources/{amex!.Id}", new CreatePaymentSourceRequest { Label = "VISA", SourceType = PaymentSourceType.Card }, JsonOptions);
+        var retype = await client.PutAsJsonAsync($"/api/v1/payment-sources/{amex.Id}", new CreatePaymentSourceRequest { Label = "Amex", SourceType = PaymentSourceType.Wallet }, JsonOptions);
+
+        Assert.Equal(HttpStatusCode.Conflict, rename.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, retype.StatusCode);
+    }
 }

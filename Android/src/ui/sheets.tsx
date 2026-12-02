@@ -265,17 +265,18 @@ export function useConfirm() {
   return [dialog, setRequest] as const;
 }
 
+/** Opens the native Material date dialog on its own, for a date asked for by a button rather than a field. Android only. */
+export const pickDate = (value: string, onChange: (value: string) => void) => DateTimePickerAndroid.open({
+  value: parseDateOnly(value), mode: 'date', onValueChange: (_, date) => onChange(toDateOnly(date)),
+});
+
 /** Date-only field ("yyyy-MM-dd"). Android opens the native Material date dialog. */
 export function DateField({ label, value, onChange, disabled }: { label: string; value: string; onChange: (value: string) => void; disabled?: boolean }) {
   const { colors } = useTheme();
   const [iosOpen, setIosOpen] = useState(false);
   const open = () => {
     if (Platform.OS !== 'android') return setIosOpen(true);
-    DateTimePickerAndroid.open({
-      value: parseDateOnly(value),
-      mode: 'date',
-      onValueChange: (_, date) => onChange(toDateOnly(date)),
-    });
+    pickDate(value, onChange);
   };
   return (
     <>

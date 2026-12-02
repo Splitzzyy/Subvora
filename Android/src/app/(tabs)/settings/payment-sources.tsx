@@ -7,16 +7,21 @@ import { CACHE_KEYS } from '@/lib/cache';
 import * as haptics from '@/lib/haptics';
 import { useLoader, useOffline } from '@/lib/hooks';
 import { asyncState } from '@/lib/loading';
-import { formatMoney } from '@/lib/logic';
+import { formatMoney, NONE_FILTER } from '@/lib/logic';
 import { useSession } from '@/lib/session';
 import { space, useTheme } from '@/theme';
-import { Banner, Button, ButtonGroup, EmptyState, IconButton, ListItem, OfflineBanner, positionOf, SectionHeader, Text, TextField, Tile } from '@/ui';
+import { Banner, Button, ButtonGroup, EmptyState, IconButton, ListItem, OfflineBanner, positionOf, SectionHeader, Tap, Text, TextField, Tile } from '@/ui';
 import { Screen } from '@/ui/layout';
 import { ActionSheet, PromptDialog, Sheet, useConfirm } from '@/ui/sheets';
 import { useSnackbar, type SnackbarMessage } from '@/ui/snackbar';
 import { AsyncView, ListSkeleton } from '@/ui/states';
 
 const EARLIER_ADD = 'Your earlier add went through before this change - it is in the list. Tap Add again to add this one as well.';
+/** The server's 409 for a label already in use (PaymentSourcesController); checked here first for a quick answer. */
+const DUPLICATE = 'You already have a payment source with this name.';
+const sameLabel = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+/** A 409 is either a label in use or a replayed add whose form changed; the server's message tells them apart. */
+const isDuplicate = (e: unknown) => isStatus(e, 409) && /already have/i.test(String((e as { body?: { message?: unknown } }).body?.message ?? ''));
 
 const TYPE_LABEL: Record<PaymentSourceType, string> = { Card: 'Card', BankAccount: 'Bank', Wallet: 'Wallet', Other: 'Other' };
 
@@ -57,7 +62,8 @@ export default function PaymentSources() {
     } catch (e) {
       haptics.reject();
       snackbar({
-        tone: 'error', text: isStatus(e, 409) ? EARLIER_ADD : writeErrorMessage(e),
+        // Only renames go through here, so a 409 is a name already in use.
+        tone: 'error', text: isStatus(e, 409) ? DUPLICATE : writeErrorMessage(e),
         ...(isRetryable(e) ? { actionLabel: 'Retry', onAction: () => void write(key, action) } : {}),
       });
     } finally {
@@ -96,6 +102,10 @@ export default function PaymentSources() {
       haptics.reject();
       // The earlier add went through, but the form has changed since, so the server refused to
       // pass that record off as this one. Show it, and give the next tap a new id so it adds this.
+      if (isDuplicate(e)) {
+        setAddError(DUPLICATE);
+        return;
+      }
       if (isStatus(e, 409)) {
         setCreateId(randomUUID());
         dataChanged();
@@ -111,6 +121,11 @@ export default function PaymentSources() {
   const rename = (target: PaymentSource, value: string) => {
     setRenaming(null);
     if (!value.trim() || value.trim() === target.label) return;
+    if ((data ?? []).some((p) => p.id !== target.id && sameLabel(p.label, value))) {
+      haptics.reject();
+      snackbar({ tone: 'error', text: DUPLICATE });
+      return;
+    }
     void write('rename', async () => {
       await paymentSourcesApi.update(target.id, value.trim(), target.sourceType);
       // The same in-place update reverses it cleanly, so a rename gets an undo.
@@ -136,13 +151,16 @@ export default function PaymentSources() {
     }),
   });
 
-  const canAdd = !offline && !busy && !!label.trim();
+  const labelTaken = !!label.trim() && (data ?? []).some((p) => sameLabel(p.label, label));
+  const canAdd = !offline && !busy && !!label.trim() && !labelTaken;
   const spend = new Map((burn.data?.byPaymentSource ?? []).map((b) => [b.paymentSourceId, b.monthlyAmount]));
   const counts = new Map<string, number>();
   for (const s of subs.data ?? []) if (s.paymentSourceId) counts.set(s.paymentSourceId, (counts.get(s.paymentSourceId) ?? 0) + 1);
   // Biggest monthly amount first: the cards that matter most when one is cancelled or replaced.
   const rows = [...(data ?? [])].sort((a, b) => (spend.get(b.id) ?? 0) - (spend.get(a.id) ?? 0) || a.label.localeCompare(b.label));
   const total = rows.reduce((sum, r) => sum + (spend.get(r.id) ?? 0), 0);
+  // Home's total includes spend with no source; say how much, so the two figures reconcile.
+  const unassigned = spend.get(null) ?? 0;
   const open = (source: PaymentSource) => router.navigate({ pathname: '/subscriptions', params: { paymentSourceId: source.id, filterLabel: source.label } });
 
   return (
@@ -202,6 +220,16 @@ export default function PaymentSources() {
             />
           );
         })}
+        {unassigned > 0 && burn.data ? (
+          <Tap radius={12} scaleOnPress={false} accessibilityRole="button"
+            onPress={() => router.navigate({ pathname: '/subscriptions', params: { paymentSourceId: NONE_FILTER, filterLabel: 'No payment source' } })}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.xs, paddingTop: space.md, minHeight: 48 }}>
+            <Text variant="bodyMedium" color={colors.onSurfaceVariant} style={{ flex: 1 }}>
+              {`Plus ${formatMoney(unassigned, burn.data.homeCurrency)} a month with no payment source, for ${formatMoney(total + unassigned, burn.data.homeCurrency)} in all.`}
+            </Text>
+            <Text variant="labelLarge" color={colors.primary}>Assign</Text>
+          </Tap>
+        ) : null}
         {rows.length > 0 ? <Text variant="bodySmall" color={colors.onSurfaceVariant} style={{ paddingHorizontal: space.xs, paddingTop: space.sm }}>Tap a source to see the subscriptions charged to it.</Text> : null}
       </AsyncView>
 
@@ -210,7 +238,7 @@ export default function PaymentSources() {
         <View style={{ gap: space.lg, paddingHorizontal: space.xxl }}>
           {addError ? <Banner tone="error" text={addError} actionLabel={canAdd ? 'Retry' : undefined} onAction={() => void add()} /> : null}
           {/* The keyboard's Done obeys the button: no blank label, no write while offline. */}
-          <TextField label="Label" value={label} onChangeText={setLabel} placeholder="e.g. HDFC Credit Card" autoFocus returnKeyType="done" onSubmitEditing={() => { if (canAdd) void add(); }} />
+          <TextField label="Label" value={label} onChangeText={setLabel} placeholder="e.g. HDFC Credit Card" autoFocus error={labelTaken ? DUPLICATE : undefined} returnKeyType="done" onSubmitEditing={() => { if (canAdd) void add(); }} />
           <ButtonGroup<PaymentSourceType>
             value={sourceType}
             onChange={setSourceType}

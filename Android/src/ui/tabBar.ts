@@ -3,6 +3,7 @@ import { useWindowDimensions } from 'react-native';
 import { useAnimatedScrollHandler, useSharedValue, type ScrollEvent, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { space } from '@/theme';
+import type { IconName } from '.';
 
 /**
  * The floating tab bar's geometry and the scroll signal that collapses it. The bar itself is
@@ -95,3 +96,9 @@ export function useTabBarScroll() {
   const track = useTabBarScrollTracker();
   return useAnimatedScrollHandler({ onScroll: (e) => { track(e); } });
 }
+
+/** The FAB a tab screen shows; the floating bar draws it beside itself (M3 Expressive's toolbar + FAB pairing). */
+export type TabBarFab = { icon: IconName; label: string; onPress: () => void; disabled?: boolean };
+
+/** Set by the tabs layout: a tab screen's Fab registers here instead of floating over the list. */
+export const TabBarFabContext = createContext<((fab: TabBarFab | null) => void) | null>(null);

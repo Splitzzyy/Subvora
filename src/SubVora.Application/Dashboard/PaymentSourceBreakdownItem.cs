@@ -11,4 +11,9 @@ public class PaymentSourceBreakdownItem
     public PaymentSourceType? PaymentSourceType { get; set; }
 
     public decimal MonthlyAmount { get; set; }
+
+    /// <summary>See <see cref="CategoryBreakdownItem.WeeklyAmount"/>.</summary>
+    public decimal WeeklyAmount { get; set; }
+
+    public decimal YearlyAmount { get; set; }
 }

@@ -94,9 +94,12 @@ export function nextBillingDate(purchaseDate: string, cycle: BillingCycle): stri
   }
 }
 
-/** Compared against the device's today, so a charge is never late while it is still today here. */
-export const isOverdue = (sub: { isActive: boolean; nextBillingDate: string }, today = todayDateOnly()) =>
-  sub.isActive && sub.nextBillingDate < today;
+/**
+ * Compared against the device's today, so a charge is never late while it is still today here. A
+ * free trial is never overdue: nothing was owed during it. One past its end is `trialEnded`.
+ */
+export const isOverdue = (sub: { isActive: boolean; nextBillingDate: string; isFreeTrial?: boolean }, today = todayDateOnly()) =>
+  sub.isActive && !sub.isFreeTrial && sub.nextBillingDate < today;
 
 /** "in 3 days" answers what is about to be charged; past a fortnight a date is easier to place. */
 export function describeRelative(date: string, today = todayDateOnly()): string {
@@ -106,6 +109,64 @@ export function describeRelative(date: string, today = todayDateOnly()): string 
   if (days === 1) return 'tomorrow';
   if (days <= 14) return `in ${days} days`;
   return formatShortDate(date, today);
+}
+
+/**
+ * Always relative, for the line above a date: "in 9 days", "in 6 weeks", "in 3 months", "5 days
+ * ago". describeRelative switches to the date itself past a fortnight; this is for where the date
+ * is shown beside it anyway.
+ */
+export function relativeDays(date: string, today = todayDateOnly()): string {
+  const days = daysUntil(date, today);
+  if (days === 0) return 'today';
+  if (days === 1) return 'tomorrow';
+  if (days === -1) return 'yesterday';
+  const n = Math.abs(days);
+  const span = n <= 14 ? `${n} days` : n < 60 ? `${Math.round(n / 7)} weeks` : n < 730 ? `${Math.round(n / 30.44)} months` : `${Math.round(n / 365.25)} years`;
+  return days > 0 ? `in ${span}` : `${span} ago`;
+}
+
+// ---- Status ----------------------------------------------------------------------------------
+
+/**
+ * One status per subscription, and every screen and TalkBack label reads it from here, so a state
+ * is worded the same everywhere. Inactive outranks every date: a cancelled plan's old date is
+ * neither due nor overdue.
+ */
+export type SubscriptionStatus = 'inactive' | 'trialEnded' | 'trial' | 'overdue' | 'dueSoon' | 'upcoming';
+
+export interface StatusSubject { isActive: boolean; isFreeTrial?: boolean; nextBillingDate: string; cycleCadence?: BillingCycle }
+
+export function subscriptionStatus(sub: StatusSubject, today = todayDateOnly()): SubscriptionStatus {
+  if (!sub.isActive) return 'inactive';
+  const days = daysUntil(sub.nextBillingDate, today);
+  if (sub.isFreeTrial) return days < 0 ? 'trialEnded' : 'trial';
+  if (days < 0) return 'overdue';
+  return days <= DUE_SOON_DAYS ? 'dueSoon' : 'upcoming';
+}
+
+/** Statuses that need the user to do something: pay, or say whether a trial was kept. */
+export const needsAttention = (status: SubscriptionStatus) => status === 'overdue' || status === 'trialEnded';
+
+/**
+ * `short` fits a list row ("Overdue since 28 Nov", "Trial ends in 4 days", "Renews in 9 days");
+ * `long` is for details and TalkBack, with the weekday.
+ */
+export function statusText(sub: StatusSubject, today = todayDateOnly()): { status: SubscriptionStatus; short: string; long: string } {
+  const status = subscriptionStatus(sub, today);
+  const date = sub.nextBillingDate;
+  const day = formatDayDate(date, today);
+  const when = relativeDays(date, today);
+  switch (status) {
+    case 'inactive': return { status, short: 'Inactive', long: 'Inactive · not counted in your spend' };
+    case 'trialEnded': return { status, short: `Trial ended ${formatShortDate(date, today)}`, long: `Trial ended ${day} · did you keep it?` };
+    case 'trial': return { status, short: `Trial ends ${when}`, long: `Trial ends ${day} · ${when}` };
+    case 'overdue': return { status, short: `Overdue since ${formatShortDate(date, today)}`, long: `Overdue since ${day} · ${when}` };
+    default: {
+      const verb = sub.cycleCadence === 'OneTime' ? 'Due' : 'Renews';
+      return { status, short: `${verb} ${when}`, long: `${verb} ${day} · ${when}` };
+    }
+  }
 }
 
 // ---- Money -----------------------------------------------------------------------------------
@@ -174,7 +235,7 @@ export function topSpendSummary(items: { paymentSourceLabel: string; monthlyAmou
   const total = items.reduce((sum, item) => sum + item.monthlyAmount, 0);
   if (total <= 0) return null;
   const top = items.reduce((best, item) => (item.monthlyAmount > best.monthlyAmount ? item : best));
-  return `${Math.round((top.monthlyAmount / total) * 100)}% of your monthly spend goes to ${top.paymentSourceLabel}.`;
+  return `${Math.round((top.monthlyAmount / total) * 100)}% of your spend goes to ${top.paymentSourceLabel}.`;
 }
 
 /**
@@ -204,12 +265,31 @@ export interface ListedSubscription {
   categoryName?: string | null;
   nextBillingDate: string;
   isActive: boolean;
+  isFreeTrial?: boolean;
 }
 
 export const UNCATEGORISED = 'Uncategorised';
 
-/** Shown under every new-password field. The rule itself is the server's (PasswordRules.NewPassword); this only describes it. */
-export const PASSWORD_HINT = 'At least 8 characters, with an uppercase and a lowercase letter, a number and a symbol.'; // pragma: allowlist secret
+/** A filter value for "no category" / "no payment source": the dashboard's catch-all rows open the list on these. */
+export const NONE_FILTER = 'none';
+
+/** Rough shape only - the server decides. Catches the missing dot or @ before a round trip. */
+export const isEmailAddress = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
+
+/**
+ * The server's new-password rule (PasswordRules.NewPassword) as a checklist, ticked off while the
+ * user types. The server still enforces it; this only says what is missing before submitting.
+ */
+export function passwordChecks(password: string): { label: string; met: boolean }[] {
+  return [
+    { label: 'At least 8 characters', met: password.length >= 8 },
+    { label: 'An uppercase and a lowercase letter', met: /[A-Z]/.test(password) && /[a-z]/.test(password) },
+    { label: 'A number', met: /\d/.test(password) },
+    // Not a space: the server counts punctuation and symbols only.
+    { label: 'A symbol', met: /[^A-Za-z0-9\s]/.test(password) },
+  ];
+}
+
 
 const byName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base' });
 
@@ -234,7 +314,7 @@ export function groupSubscriptions<T extends ListedSubscription>(subs: T[], toda
       return {
         title,
         next: next ?? '9999-12-31',
-        summary: overdue > 0 ? `${count} · ${overdue} overdue` : next ? `${count} · next ${describeRelative(next, today)}` : `${count} · inactive`,
+        summary: overdue > 0 ? `${count} · ${overdue} overdue` : next && next >= today ? `${count} · next ${relativeDays(next, today)}` : next ? count : `${count} · inactive`,
         data,
       };
     })
@@ -245,14 +325,15 @@ export function groupSubscriptions<T extends ListedSubscription>(subs: T[], toda
 export const DUE_SOON_DAYS = 7;
 
 /**
- * What is about to charge: overdue first (oldest first), then active subscriptions due within the
- * next `windowDays`, soonest first. Read-only - nothing here moves a date.
+ * What is about to charge: whatever needs an answer first (overdue charges and ended trials, oldest
+ * first), then active subscriptions due within the next `windowDays`, soonest first. Read-only -
+ * nothing here moves a date.
  */
 export function dueSoon<T extends ListedSubscription>(subs: T[], today = todayDateOnly(), windowDays = DUE_SOON_DAYS) {
   const byDate = (a: T, b: T) => a.nextBillingDate.localeCompare(b.nextBillingDate) || byName(a.customName, b.customName);
   const active = subs.filter((s) => s.isActive);
   return {
-    overdue: active.filter((s) => isOverdue(s, today)).sort(byDate),
+    overdue: active.filter((s) => s.nextBillingDate < today).sort(byDate),
     upcoming: active.filter((s) => { const d = daysUntil(s.nextBillingDate, today); return d >= 0 && d <= windowDays; }).sort(byDate),
   };
 }
@@ -265,7 +346,8 @@ export function sectionByDue<T extends ListedSubscription>(subs: T[], today = to
   const later = subs.filter((s) => s.isActive && !placed.has(s)).sort(byDate);
   const inactive = subs.filter((s) => !s.isActive).sort((a, b) => byName(a.customName, b.customName));
   return [
-    { title: 'Overdue', data: overdue },
+    // "Overdue" only when it is all money owed; an ended trial is a question, not a debt.
+    { title: overdue.every((s) => !s.isFreeTrial) ? 'Overdue' : 'Needs attention', data: overdue },
     { title: `Next ${DUE_SOON_DAYS} days`, data: upcoming },
     { title: 'Later', data: later },
     { title: 'Inactive', data: inactive },
@@ -289,14 +371,14 @@ export function sortByCost<T extends ListedSubscription & { homeCurrencyMonthly?
 
 export interface SubscriptionFilter { query?: string; categoryId?: string | null; paymentSourceId?: string | null }
 
-/** Name search (case- and accent-blind) plus an optional category or payment-source filter. */
+/** Name search (case- and accent-blind) plus an optional category or payment-source filter; NONE_FILTER means "not set". */
 export function filterSubscriptions<T extends ListedSubscription & { categoryId?: string | null; paymentSourceId?: string | null }>(subs: T[], filter: SubscriptionFilter) {
   const fold = (v: string) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const q = fold(filter.query?.trim() ?? '');
   return subs.filter((s) =>
     (!q || fold(s.customName).includes(q))
-    && (!filter.categoryId || s.categoryId === filter.categoryId)
-    && (!filter.paymentSourceId || s.paymentSourceId === filter.paymentSourceId));
+    && (!filter.categoryId || (filter.categoryId === NONE_FILTER ? !s.categoryId : s.categoryId === filter.categoryId))
+    && (!filter.paymentSourceId || (filter.paymentSourceId === NONE_FILTER ? !s.paymentSourceId : s.paymentSourceId === filter.paymentSourceId)));
 }
 
 // ---- Renewal reminders -----------------------------------------------------------------------
