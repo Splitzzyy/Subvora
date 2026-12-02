@@ -50,6 +50,13 @@ public class PaymentSourceRepository : IPaymentSourceRepository
     public Task<bool> ExistsForUserAsync(Guid id, Guid userId, CancellationToken cancellationToken = default) =>
         _dbContext.PaymentSources.AnyAsync(p => p.Id == id && p.UserId == userId, cancellationToken);
 
+    public Task<bool> LabelInUseAsync(Guid userId, string label, Guid? exceptId, CancellationToken cancellationToken = default)
+    {
+        var normalized = label.Trim().ToLower();
+        return _dbContext.PaymentSources.AnyAsync(
+            p => p.UserId == userId && p.Id != exceptId && p.Label.Trim().ToLower() == normalized, cancellationToken);
+    }
+
     public async Task<bool> DeleteAsync(Guid id, Guid userId, CancellationToken cancellationToken = default)
     {
         var paymentSource = await _dbContext.PaymentSources

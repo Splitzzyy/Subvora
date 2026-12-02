@@ -6,7 +6,7 @@ import {
   ApiError, categoriesApi, errorMessage, isRetryable, isStatus, paymentSourcesApi, subscriptionsApi, usersApi, writeErrorMessage,
   type CatalogMatchCandidate, type Category, type MatchConfidenceTier, type PaymentSource, type Subscription, type SubscriptionRequest,
 } from '@/api';
-import { CURRENCIES, currencyOption, DEFAULT_CURRENCY } from '@/lib/currencies';
+import { currencyOption, currencyOptions, DEFAULT_CURRENCY } from '@/lib/currencies';
 import * as haptics from '@/lib/haptics';
 import { useDebounced, useOffline } from '@/lib/hooks';
 import { asyncState } from '@/lib/loading';
@@ -52,6 +52,8 @@ export function SubscriptionForm({ editId }: { editId: string | null }) {
   const [name, setName] = useState('');
   const [cost, setCost] = useState('');
   const [currency, setCurrency] = useState(DEFAULT_CURRENCY);
+  /** The user's home currency, pinned at the top of the currency picker. */
+  const [homeCurrency, setHomeCurrency] = useState<string | null>(null);
   const [cycle, setCycle] = useState<BillingCycle>('Monthly');
   const [purchaseDate, setPurchaseDate] = useState(today);
   const [nextDate, setNextDate] = useState(() => nextBillingDate(today, 'Monthly'));
@@ -145,6 +147,7 @@ export function SubscriptionForm({ editId }: { editId: string | null }) {
     // show what "use my default" reminder means.
     const home = usersApi.me().then((me) => {
       if (me.defaultAlertDaysAdvance != null) setDefaultDays(me.defaultAlertDaysAdvance);
+      setHomeCurrency(me.preferredCurrency || null);
       if (editId || currencyTouched.current || !me.preferredCurrency) return;
       setCurrency(me.preferredCurrency);
       setPristine(formKey('', '', me.preferredCurrency, 'Monthly', today, nextBillingDate(today, 'Monthly'), '', false, null, null));
@@ -297,7 +300,7 @@ export function SubscriptionForm({ editId }: { editId: string | null }) {
       return { value: p.id, label: p.label, icon: identity.icon, iconColor: identity.ink, iconBackground: identity.soft };
     }),
   ];
-  const currencyOptions = CURRENCIES.some((c) => c.value === currency) ? CURRENCIES : [currencyOption(currency), ...CURRENCIES];
+  const currencyChoices = currencyOptions([currency, homeCurrency]);
   const selectedCategory = categories.find((c) => c.id === categoryId);
   const selectedSource = paymentSources.find((p) => p.id === paymentSourceId);
   const categoryTile = categoryIdentity(selectedCategory?.name);
@@ -356,13 +359,18 @@ export function SubscriptionForm({ editId }: { editId: string | null }) {
                   {tier === 'AutoFill' ? 'Looks like one of these' : 'Did you mean'}
                 </Text>
                 {suggestions.map((s) => {
-                  const identity = categoryIdentity(categories.find((c) => c.id === s.categoryId)?.name);
+                  const categoryName = categories.find((c) => c.id === s.categoryId)?.name;
+                  const identity = categoryIdentity(categoryName);
                   return (
-                    <Tap key={s.catalogId} radius={shape.small} accessibilityRole="button" accessibilityLabel={`Use ${s.providerName}`} onPress={() => pickSuggestion(s)}
+                    <Tap key={s.catalogId} radius={shape.small} accessibilityRole="button"
+                      accessibilityLabel={`Use ${s.providerName}${categoryName ? `, sets the category to ${categoryName}` : ''}`} onPress={() => pickSuggestion(s)}
                       style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.sm, minHeight: 48 }}>
                       <Tile letter={s.providerName[0]?.toUpperCase()} color={identity.ink} background={identity.soft} size={32} />
-                      <Text variant="bodyLarge" style={{ flex: 1 }}>{s.providerName}</Text>
-                      <Icon name="arrow-top-left" size={20} color={colors.onSurfaceVariant} />
+                      <View style={{ flex: 1 }}>
+                        <Text variant="bodyLarge">{s.providerName}</Text>
+                        {categoryName ? <Text variant="labelMedium" color={colors.onSurfaceVariant}>{categoryName}</Text> : null}
+                      </View>
+                      <Text variant="labelLarge" color={colors.primary}>Use</Text>
                     </Tap>
                   );
                 })}
@@ -378,12 +386,14 @@ export function SubscriptionForm({ editId }: { editId: string | null }) {
           <Card>
             <Text variant="titleMedium" color={colors.primary}>Cost</Text>
             <View style={{ flexDirection: 'row', gap: space.sm }}>
-              <TextField ref={amountField} label="Amount" value={cost} onChangeText={(v) => { setCost(v); setFieldErrors((f) => ({ ...f, cost: undefined })); }}
-                keyboardType="decimal-pad" placeholder="0.00" style={{ flex: 1 }} error={fieldErrors.cost} supporting={amountHint} />
+              <TextField ref={amountField} label={isFreeTrial ? 'Price after the trial' : 'Amount'} value={cost} onChangeText={(v) => { setCost(v); setFieldErrors((f) => ({ ...f, cost: undefined })); }}
+                keyboardType="decimal-pad" placeholder="e.g. 199" style={{ flex: 1 }} error={fieldErrors.cost} supporting={amountHint} />
               <View style={{ width: 128 }}>
                 <SelectField label="Currency" placeholder="" value={currency} onPress={() => setPicker('currency')} />
               </View>
             </View>
+            {/* Next to the price, because it changes what the price and the date mean. */}
+            <SwitchRow label="Free trial" caption="Flag it so you remember to cancel before it converts." value={isFreeTrial} onValueChange={setIsFreeTrial} />
             <Text variant="labelLarge" color={colors.onSurfaceVariant}>Billing cycle</Text>
             {/* The app's one pick-one control (#283), over two rows. */}
             <View style={{ gap: space.xs }}>
@@ -399,19 +409,28 @@ export function SubscriptionForm({ editId }: { editId: string | null }) {
             {!loading && paymentSources.length === 0 ? (
               <Text variant="bodyMedium" color={colors.onSurfaceVariant}>No payment sources yet — add one in Settings → Payment sources. Optional either way.</Text>
             ) : null}
-            <SwitchRow label="Free trial" caption="Flag it so you remember to cancel before it converts." value={isFreeTrial} onValueChange={setIsFreeTrial} />
           </Card>
 
           <Card>
             <Text variant="titleMedium" color={colors.primary}>Dates & reminders</Text>
-            <DateField label="Next billing date" value={nextDate} onChange={setNextDate} />
-            <Text variant="bodyMedium" color={colors.onSurfaceVariant}>
-              {/* The derived note only while the date is still the derived one. */}
-              The next charge. Reminders count back from this date.{nextDate === nextBillingDate(purchaseDate, cycle)
-                ? ' Set one billing period after the start date; change it if your provider bills on a different day.' : ''}
-            </Text>
-            <DateField label="Started on" value={purchaseDate} onChange={onPurchaseDate} />
-            <Text variant="bodyMedium" color={colors.onSurfaceVariant}>When you first subscribed. It sets the first billing date; after that it is only history.</Text>
+            {isFreeTrial ? (
+              <>
+                <DateField label="Trial ends" value={nextDate} onChange={setNextDate} />
+                <Text variant="bodyMedium" color={colors.onSurfaceVariant}>When it turns into a paid plan. Reminders count back from this date.</Text>
+                <DateField label="Started on" value={purchaseDate} onChange={onPurchaseDate} />
+              </>
+            ) : (
+              <>
+                <DateField label="Started on" value={purchaseDate} onChange={onPurchaseDate} />
+                <DateField label="Next charge" value={nextDate} onChange={setNextDate} />
+                <Text variant="bodyMedium" color={colors.onSurfaceVariant}>
+                  {/* The derived note only while the date is still the derived one. */}
+                  {nextDate === nextBillingDate(purchaseDate, cycle) && CYCLE_NOUN[cycle]
+                    ? `One ${CYCLE_NOUN[cycle]} after the start date. Change it if you are billed on another day.`
+                    : 'Reminders count back from this date.'}
+                </Text>
+              </>
+            )}
             <Text variant="labelLarge" color={colors.onSurfaceVariant}>Remind me</Text>
             <ButtonGroup<ReminderChoice>
               value={reminderChoice}
@@ -432,7 +451,7 @@ export function SubscriptionForm({ editId }: { editId: string | null }) {
         onSelect={(v) => setCategoryId(v === NONE ? null : v)} onClose={() => setPicker(null)} />
       <PickerSheet visible={picker === 'payment'} title="Payment source" options={paymentOptions} selected={paymentSourceId ?? NONE}
         onSelect={(v) => setPaymentSourceId(v === NONE ? null : v)} onClose={() => setPicker(null)} />
-      <PickerSheet visible={picker === 'currency'} title="Currency" options={currencyOptions} selected={currency}
+      <PickerSheet visible={picker === 'currency'} title="Currency" options={currencyChoices} selected={currency}
         onSelect={(v) => { currencyTouched.current = true; setCurrency(v); }} onClose={() => setPicker(null)} searchable custom={customCurrency} />
       {confirmDialog}
     </Screen>

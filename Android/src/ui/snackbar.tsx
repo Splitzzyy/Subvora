@@ -3,8 +3,9 @@ import { Animated, Keyboard, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useReducedMotion } from '@/lib/motion';
 import { motion, shape, space, useTheme } from '@/theme';
-import { Icon, IconButton, NAV_BAR_HEIGHT, Tap, Text, TOUCH } from '.';
+import { Icon, IconButton, Tap, Text, TOUCH } from '.';
 import { useObstructions } from './obstructions';
+import { useTabBarGeometry } from './tabBar';
 
 export interface SnackbarMessage {
   text: string;
@@ -64,6 +65,7 @@ const ERROR_MS = 10000;
 function Snackbar({ message, onDismiss: dismissById }: { message: SnackbarMessage & { id: number }; onDismiss: (id: number) => void }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
+  const tabBar = useTabBarGeometry();
   const covered = useObstructions();
   const reduced = useReducedMotion();
   const [enter] = useState(() => new Animated.Value(0));
@@ -96,9 +98,9 @@ function Snackbar({ message, onDismiss: dismissById }: { message: SnackbarMessag
     return () => clearTimeout(timer);
   }, [enter, reduced, error, message, onDismiss]);
 
-  // Directly above whatever is at the bottom: the keyboard, else the navigation bar (none with the
-  // side rail) and a FAB only when one is on screen.
-  const navBar = covered.navBar ? NAV_BAR_HEIGHT + Math.max(insets.bottom, space.md) : insets.bottom;
+  // Directly above whatever is at the bottom: the keyboard, else the floating tab bar and a FAB
+  // only when one is on screen.
+  const navBar = covered.navBar ? tabBar.clearance : insets.bottom;
   const clear = navBar + space.sm + (covered.fab ? 56 + space.lg : 0);
   const bottom = keyboard > 0 ? keyboard + space.lg : clear;
   return (

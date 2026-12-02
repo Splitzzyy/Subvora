@@ -4,10 +4,10 @@ import { View, type TextInput } from 'react-native';
 import { authApi, isRetryable, tokens, usersApi, writeErrorMessage } from '@/api';
 import * as haptics from '@/lib/haptics';
 import { useLoader, useOffline } from '@/lib/hooks';
-import { initialOf, PASSWORD_HINT } from '@/lib/logic';
+import { initialOf, passwordChecks } from '@/lib/logic';
 import { useSession } from '@/lib/session';
 import { space, useTheme } from '@/theme';
-import { Banner, Button, Card, IconButton, OfflineBanner, Text, TextField, Tile } from '@/ui';
+import { Banner, Button, Card, IconButton, OfflineBanner, PasswordRules, Text, TextField, Tile } from '@/ui';
 import { Screen } from '@/ui/layout';
 import { Sheet, useConfirm } from '@/ui/sheets';
 import { useSnackbar } from '@/ui/snackbar';
@@ -26,10 +26,14 @@ export default function Account() {
 
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  // Asked twice, as on Create account: a typo here locks the user out of their own account.
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [confirmError, setConfirmError] = useState<string | null>(null);
+  const confirmField = useRef<TextInput>(null);
   const [passwordError, setPasswordError] = useState<{ text: string; retry: boolean } | null>(null);
   const [changing, setChanging] = useState(false);
   const newPasswordField = useRef<TextInput>(null);
-  const canChangePassword = !offline && !changing && !!currentPassword && !!newPassword;
+  const canChangePassword = !offline && !changing && !!currentPassword && !!newPassword && !!confirmPassword;
 
   const [deletingAccount, setDeletingAccount] = useState(false);
   const [deletePassword, setDeletePassword] = useState('');
@@ -39,6 +43,14 @@ export default function Account() {
 
   const changePassword = async () => {
     setPasswordError(null);
+    if (newPassword !== confirmPassword) {
+      haptics.reject();
+      return setConfirmError('Passwords do not match.');
+    }
+    if (!passwordChecks(newPassword).every((c) => c.met)) {
+      haptics.reject();
+      return setPasswordError({ text: 'Your new password needs everything on the list under it.', retry: false });
+    }
     setChanging(true);
     try {
       // Success revokes every refresh token on the account, this device's included: keep the new pair
@@ -46,6 +58,7 @@ export default function Account() {
       await tokens.save(await authApi.changePassword(currentPassword, newPassword));
       setCurrentPassword('');
       setNewPassword('');
+      setConfirmPassword('');
       snackbar({ text: 'Password changed. Any other devices have been signed out.' });
       haptics.confirm();
     } catch (e) {
@@ -112,9 +125,13 @@ export default function Account() {
           ) : null}
           <TextField label="Current password" value={currentPassword} onChangeText={setCurrentPassword} secure autoComplete="current-password"
             returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => newPasswordField.current?.focus()} />
-          <TextField ref={newPasswordField} label="New password" value={newPassword} onChangeText={setNewPassword} secure autoComplete="new-password"
-            supporting={PASSWORD_HINT} returnKeyType="done" onSubmitEditing={() => { if (canChangePassword) void changePassword(); }} />
-          <Button label="Change password" variant="tonal" onPress={changePassword} loading={changing} disabled={offline || !currentPassword || !newPassword} style={{ alignSelf: 'flex-end' }} />
+          <TextField ref={newPasswordField} label="New password" value={newPassword} onChangeText={(v) => { setNewPassword(v); setConfirmError(null); }} secure autoComplete="new-password"
+            returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => confirmField.current?.focus()} />
+          <PasswordRules password={newPassword} />
+          <TextField ref={confirmField} label="Confirm new password" value={confirmPassword} onChangeText={(v) => { setConfirmPassword(v); setConfirmError(null); }} secure
+            autoComplete="new-password" error={confirmError} onBlur={() => { if (confirmPassword && confirmPassword !== newPassword) setConfirmError('Passwords do not match.'); }}
+            returnKeyType="done" onSubmitEditing={() => { if (canChangePassword) void changePassword(); }} />
+          <Button label="Change password" variant="tonal" onPress={changePassword} loading={changing} disabled={offline || !currentPassword || !newPassword || !confirmPassword} style={{ alignSelf: 'flex-end' }} />
         </Card>
 
         {/* Not red: signing out loses nothing. Red is for errors and data loss. */}

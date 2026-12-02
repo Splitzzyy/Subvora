@@ -47,7 +47,7 @@ public class PaymentSourcesController : ControllerBase
     /// <response code="200">A replay of a create that already succeeded with the same id and details.</response>
     /// <response code="400">The payload failed validation.</response>
     /// <response code="401">The caller is not authenticated.</response>
-    /// <response code="409">The id is already in use, by another record or by this create with different details.</response>
+    /// <response code="409">The id is already in use, by another record or by this create with different details; or another of the caller's payment sources has this label.</response>
     [HttpPost]
     [ProducesResponseType(typeof(PaymentSourceDto), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(PaymentSourceDto), StatusCodes.Status200OK)]
@@ -73,6 +73,13 @@ public class PaymentSourcesController : ControllerBase
         {
             ModelState.AddModelError(string.Empty, $"You can have at most {UserQuotas.PaymentSources} payment sources.");
             return ValidationProblem(ModelState);
+        }
+
+        // Not a unique index: accounts made before this check may already hold duplicates, and they
+        // stay editable. A replay of this same create is excluded by its id.
+        if (await _paymentSourceRepository.LabelInUseAsync(userId, request.Label, request.Id, cancellationToken))
+        {
+            return Conflict(new { message = DuplicateLabelMessage });
         }
 
         // Chosen here, never left to the database default: the insert is retried on a transient
@@ -106,11 +113,13 @@ public class PaymentSourcesController : ControllerBase
     /// <response code="400">The payload failed validation.</response>
     /// <response code="401">The caller is not authenticated.</response>
     /// <response code="404">No such payment source owned by the caller.</response>
+    /// <response code="409">Another of the caller's payment sources has this label.</response>
     [HttpPut("{id:guid}")]
     [ProducesResponseType(typeof(PaymentSourceDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Update(Guid id, [FromBody] CreatePaymentSourceRequest request, CancellationToken cancellationToken)
     {
         var validationResult = await _createValidator.ValidateAsync(request, cancellationToken);
@@ -119,7 +128,21 @@ public class PaymentSourcesController : ControllerBase
             return ValidationProblem(new ValidationProblemDetails(validationResult.ToDictionary()));
         }
 
-        var updated = await _paymentSourceRepository.UpdateAsync(id, GetUserId(), request, cancellationToken);
+        var userId = GetUserId();
+        var current = await _paymentSourceRepository.GetByIdAsync(id, userId, cancellationToken);
+        if (current is null)
+        {
+            return NotFound();
+        }
+
+        // Only a rename is checked, so an older duplicate can still have its type changed.
+        var renamed = !string.Equals(current.Label.Trim(), request.Label.Trim(), StringComparison.OrdinalIgnoreCase);
+        if (renamed && await _paymentSourceRepository.LabelInUseAsync(userId, request.Label, id, cancellationToken))
+        {
+            return Conflict(new { message = DuplicateLabelMessage });
+        }
+
+        var updated = await _paymentSourceRepository.UpdateAsync(id, userId, request, cancellationToken);
         return updated is null ? NotFound() : Ok(updated);
     }
 
@@ -136,6 +159,8 @@ public class PaymentSourcesController : ControllerBase
         var deleted = await _paymentSourceRepository.DeleteAsync(id, GetUserId(), cancellationToken);
         return deleted ? NoContent() : NotFound();
     }
+
+    private const string DuplicateLabelMessage = "You already have a payment source with this name.";
 
     private Guid GetUserId() => Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
 }

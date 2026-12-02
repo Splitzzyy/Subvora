@@ -124,13 +124,20 @@ export default function Categories() {
 
   const canAdd = !offline && !busy && !!name.trim();
 
+  // Active and inactive apart: the money beside the count only covers the active ones.
   const counts = new Map<string, number>();
-  for (const s of subs.data ?? []) if (s.categoryId) counts.set(s.categoryId, (counts.get(s.categoryId) ?? 0) + 1);
+  const inactive = new Map<string, number>();
+  for (const s of subs.data ?? []) {
+    if (!s.categoryId) continue;
+    const into = s.isActive ? counts : inactive;
+    into.set(s.categoryId, (into.get(s.categoryId) ?? 0) + 1);
+  }
+  const used = (id: string) => (counts.get(id) ?? 0) + (inactive.get(id) ?? 0);
   const spend = new Map((burn.data?.byCategory ?? []).map((b) => [b.categoryId, b.monthlyAmount]));
   const known = !!subs.data;
   // In use: by spend, then name. Not used yet: quieter, by name. Built-in and yours mix; yours carry
   // a tag and the menu (#177's split, kept as a mark rather than a "System" heading).
-  const inUse = (data ?? []).filter((c) => (counts.get(c.id) ?? 0) > 0)
+  const inUse = (data ?? []).filter((c) => used(c.id) > 0)
     .sort((a, b) => (spend.get(b.id) ?? 0) - (spend.get(a.id) ?? 0) || byName(a, b));
   const unused = (data ?? []).filter((c) => !inUse.includes(c)).sort(byName);
   const sections = known
@@ -138,9 +145,14 @@ export default function Categories() {
     : [{ title: 'All categories', rows: [...(data ?? [])].sort(byName), used: true }];
   const describe = (c: Category) => {
     const n = counts.get(c.id) ?? 0;
-    if (!known || n === 0) return undefined;
+    const off = inactive.get(c.id) ?? 0;
+    if (!known || n + off === 0) return undefined;
     const amount = spend.get(c.id);
-    return `${n} ${n === 1 ? 'subscription' : 'subscriptions'}${amount ? ` · ${formatMoney(amount, burn.data?.homeCurrency)} a month` : ''}`;
+    return [
+      n ? `${n} active` : null,
+      off ? `${off} inactive` : null,
+      amount ? `${formatMoney(amount, burn.data?.homeCurrency)} a month` : null,
+    ].filter(Boolean).join(' · ');
   };
   const open = (c: Category) => router.navigate({ pathname: '/subscriptions', params: { categoryId: c.id, filterLabel: c.name } });
 
@@ -197,6 +209,9 @@ export default function Categories() {
             })}
           </View>
         ))}
+        <Text variant="bodySmall" color={colors.onSurfaceVariant} style={{ paddingHorizontal: space.xs, paddingTop: space.sm }}>
+          {"The built-in categories can't be renamed or deleted. Add your own with Add; those can be."}
+        </Text>
       </AsyncView>
 
       {confirmDialog}

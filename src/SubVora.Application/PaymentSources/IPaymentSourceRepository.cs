@@ -16,6 +16,12 @@ public interface IPaymentSourceRepository
     /// <summary>Whether the user owns a row with this id - the cheap check for a replayed create.</summary>
     Task<bool> ExistsForUserAsync(Guid id, Guid userId, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Whether another of the user's payment sources already has this label, ignoring case and
+    /// surrounding spaces. Two "HDFC Credit Card" rows cannot be told apart in any picker.
+    /// </summary>
+    Task<bool> LabelInUseAsync(Guid userId, string label, Guid? exceptId, CancellationToken cancellationToken = default);
+
     Task<bool> DeleteAsync(Guid id, Guid userId, CancellationToken cancellationToken = default);
 
     /// <summary>

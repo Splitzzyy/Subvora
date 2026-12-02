@@ -33,3 +33,12 @@ export const currencyOption = (code: string): CurrencyOption => ({
 });
 
 export const CURRENCIES = Object.keys(NAMES).map(currencyOption);
+
+/**
+ * The picker's order: `pinned` first (the home currency, then those already in use), then the rest
+ * A-Z. A pinned code the list does not know still appears, as "Other currency".
+ */
+export function currencyOptions(pinned: (string | null | undefined)[]): CurrencyOption[] {
+  const codes = [...new Set(pinned.filter((c): c is string => !!c).map((c) => c.toUpperCase()))];
+  return [...codes.map(currencyOption), ...CURRENCIES.filter((c) => !codes.includes(c.value))];
+}

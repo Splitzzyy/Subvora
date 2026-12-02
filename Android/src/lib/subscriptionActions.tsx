@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { isRetryable, isStatus, subscriptionsApi, writeErrorMessage, type Subscription } from '@/api';
+import { isRetryable, isStatus, subscriptionsApi, writeErrorMessage, type Subscription, type SubscriptionRequest } from '@/api';
 import { useConfirm } from '@/ui/sheets';
 import { useSnackbar } from '@/ui/snackbar';
 import * as haptics from './haptics';
@@ -8,9 +8,17 @@ import { resyncReminders } from './reminders';
 import { useSession } from './session';
 
 const STALE_CHARGE = 'Not marked paid: this charge changed on another device. The list now shows what is due.';
+const STALE_RECORD = 'Not saved: this subscription changed on another device. It now shows the latest.';
+
+/** The record as an update that changes nothing: the base for one-field changes. */
+const asRequest = (s: Subscription): SubscriptionRequest => ({
+  customName: s.customName, costAmount: s.costAmount, currency: s.currency, cycleCadence: s.cycleCadence, purchaseDate: s.purchaseDate,
+  nextBillingDate: s.nextBillingDate, alertDaysAdvance: s.alertDaysAdvance, categoryId: s.categoryId, paymentSourceId: s.paymentSourceId,
+  catalogId: s.catalogId, isFreeTrial: s.isFreeTrial, isActive: s.isActive, version: s.version,
+});
 
 /**
- * Mark as paid and Delete, shared by Home's Due soon card, the list and the details screen. One
+ * Mark as paid, Delete and the status changes (cancelled, reactivated, trial kept), shared by Home's Due soon card, the list and the details screen. One
  * write at a time: a second mark-paid landing on the first would advance the date two cycles.
  * Render `confirmDialog` once in the screen.
  */
@@ -24,7 +32,7 @@ export function useSubscriptionActions() {
   const inFlight = useRef(false);
   const [confirmDialog, confirm] = useConfirm();
 
-  const write = async (key: string, success: string, action: () => Promise<unknown>, after?: () => void) => {
+  const write = async (key: string, success: string, action: () => Promise<unknown>, after?: () => void, stale = STALE_CHARGE) => {
     if (inFlight.current) return;
     inFlight.current = true;
     setBusy(key);
@@ -42,8 +50,8 @@ export function useSubscriptionActions() {
       // answer at all is worth a Retry, which resends the same request.
       snackbar({
         tone: 'error',
-        text: isStatus(e, 409) ? STALE_CHARGE : writeErrorMessage(e),
-        ...(isRetryable(e) ? { actionLabel: 'Retry', onAction: () => void write(key, success, action, after) } : {}),
+        text: isStatus(e, 409) ? stale : writeErrorMessage(e),
+        ...(isRetryable(e) ? { actionLabel: 'Retry', onAction: () => void write(key, success, action, after, stale) } : {}),
       });
     } finally {
       inFlight.current = false;
@@ -66,9 +74,31 @@ export function useSubscriptionActions() {
     }
   });
 
+  /** One status change, sent with the version on screen: a 409 means it moved on elsewhere, and reloads. */
+  const change = (sub: Subscription, changes: Partial<SubscriptionRequest>, success: string) =>
+    write(`change:${sub.id}`, success, async () => {
+      try {
+        await subscriptionsApi.update(sub.id, { ...asRequest(sub), ...changes });
+      } catch (e) {
+        if (isStatus(e, 409)) dataChanged();
+        throw e;
+      }
+    }, undefined, STALE_RECORD);
+
+  /** Stops reminders and leaves the spend totals, but keeps the record: what Delete was being used for. */
+  const markCancelled = (sub: Subscription) => change(sub, { isActive: false, isFreeTrial: false }, `${sub.customName} marked as cancelled.`);
+  /** Back on, charging next on `nextBillingDate` - the user picks it, since the old one has long passed. */
+  const reactivate = (sub: Subscription, nextBillingDate: string) => change(sub, { isActive: true, nextBillingDate }, `${sub.customName} is active again.`);
+  /** The trial became a paid plan on its end date, which is now its next charge. */
+  const keepTrial = (sub: Subscription) => change(sub, { isFreeTrial: false }, `${sub.customName} kept. It now counts in your spend.`);
+
   // No undo: there is no endpoint that restores a deleted subscription as it was.
   const remove = (sub: Subscription, after?: () => void) => confirm({
-    title: 'Delete subscription', body: `Delete ${sub.customName}? This cannot be undone.`, confirmLabel: 'Delete', destructive: true,
+    title: 'Delete subscription',
+    body: sub.isActive
+      ? `Delete ${sub.customName} and its history? This cannot be undone. To stop its reminders but keep the record, mark it as cancelled instead.`
+      : `Delete ${sub.customName}? This cannot be undone.`,
+    confirmLabel: 'Delete', destructive: true,
     onConfirm: () => void write(`delete:${sub.id}`, `${sub.customName} deleted.`, async () => {
       try {
         await subscriptionsApi.remove(sub.id);
@@ -79,5 +109,5 @@ export function useSubscriptionActions() {
     }, after),
   });
 
-  return { markPaid, remove, busy, canWrite: !offline && !busy, confirmDialog };
+  return { markPaid, markCancelled, reactivate, keepTrial, remove, busy, canWrite: !offline && !busy, confirmDialog };
 }

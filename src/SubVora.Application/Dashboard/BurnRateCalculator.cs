@@ -125,6 +125,8 @@ public class BurnRateCalculator
                 CategoryId = kvp.Key.CategoryId,
                 CategoryName = kvp.Key.CategoryName,
                 MonthlyAmount = Math.Round(kvp.Value / MonthsPerYear, 2),
+                WeeklyAmount = Math.Round(kvp.Value / WeeksPerYear, 2),
+                YearlyAmount = Math.Round(kvp.Value, 2),
             })
             .OrderByDescending(item => item.MonthlyAmount)
             .ToList();
@@ -136,6 +138,8 @@ public class BurnRateCalculator
                 PaymentSourceLabel = kvp.Key.Label,
                 PaymentSourceType = kvp.Key.PaymentSourceType,
                 MonthlyAmount = Math.Round(kvp.Value / MonthsPerYear, 2),
+                WeeklyAmount = Math.Round(kvp.Value / WeeksPerYear, 2),
+                YearlyAmount = Math.Round(kvp.Value, 2),
             })
             .OrderByDescending(item => item.MonthlyAmount)
             .ToList();
