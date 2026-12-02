@@ -12,16 +12,13 @@ import { useIsFocused } from 'expo-router';
 import { ExpressiveLoadingIndicator, RingMark } from './brand';
 import { useObstruction } from './obstructions';
 import { useReveal } from './reveal';
+import { useTabBarClearance } from './tabBar';
 
 export type IconName = React.ComponentProps<typeof MaterialCommunityIcons>['name'];
 export const Icon = MaterialCommunityIcons;
 
 /** Minimum touch target (dp). Smaller visuals reach it with hitSlop. */
 export const TOUCH = 48;
-/** From this window width (tablets, unfolded foldables) the tab bar becomes a navigation rail. */
-export const RAIL_MIN_WIDTH = 600;
-/** The bottom navigation bar above the system inset: top padding plus one destination. */
-export const NAV_BAR_HEIGHT = 12 + 64;
 
 // ---- Text ------------------------------------------------------------------------------------
 
@@ -177,8 +174,9 @@ export function Fab({ icon, label, onPress, disabled, compact }: { icon: IconNam
   const { colors } = useTheme();
   // Tab screens stay mounted, so "on screen" is focus, not mount.
   useObstruction('fab', useIsFocused());
+  const tabBar = useTabBarClearance();
   return (
-    <View style={{ position: 'absolute', right: space.lg, bottom: space.lg }}>
+    <View style={{ position: 'absolute', right: space.lg, bottom: space.lg + tabBar }}>
       <Tap
         accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!disabled }} onPress={onPress} disabled={disabled}
         radius={shape.medium} pressedRadius={shape.large}

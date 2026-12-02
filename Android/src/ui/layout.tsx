@@ -1,10 +1,13 @@
+import { useScrollToTop } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Animated, Keyboard, KeyboardAvoidingView, RefreshControl, ScrollView, StyleSheet, View, type TextInput } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, RefreshControl, StyleSheet, View, type TextInput } from 'react-native';
+import Animated, { Extrapolation, interpolate, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { brand, shape, space, useTheme } from '@/theme';
 import { ScreenHeader, Text } from '.';
 import { SubVoraMark } from './brand';
 import { RevealContext } from './reveal';
+import { useTabBarClearance, useTabBarScrollTracker } from './tabBar';
 
 /**
  * Where the large title has scrolled away and the small top bar takes over: its container turns
@@ -35,7 +38,13 @@ export function Screen({ children, refreshing, onRefresh, overlay, title, subtit
 }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
-  const [scrollY] = useState(() => new Animated.Value(0));
+  const scrollY = useSharedValue(0);
+  // On a tab: room for the floating bar the content scrolls behind, and the scroll that collapses it.
+  const tabBarClearance = useTabBarClearance();
+  const trackTabBar = useTabBarScrollTracker();
+  const onScroll = useAnimatedScrollHandler({
+    onScroll: (e) => { scrollY.set(e.contentOffset.y); trackTabBar(e); },
+  });
   // Where the scrolling area starts on screen (below the status bar and any fixed header). The
   // keyboard avoider compares its own frame, which is relative to its parent, with the keyboard's
   // screen position; without this it under-shrank by exactly that much, and a field focused low on
@@ -43,8 +52,9 @@ export function Screen({ children, refreshing, onRefresh, overlay, title, subtit
   const [top, setTop] = useState(insets.top);
 
   // ---- Keep the focused field above the keyboard ----
-  const scroller = useRef<ScrollView>(null);
-  const offset = useRef(0);
+  const scroller = useAnimatedRef<Animated.ScrollView>();
+  // Tapping the current tab again scrolls back to the top.
+  useScrollToTop(scroller);
   const keyboardTop = useRef<number | null>(null);
   const focused = useRef<TextInput | null>(null);
   const [keyboardUp, setKeyboardUp] = useState(false);
@@ -56,20 +66,18 @@ export function Screen({ children, refreshing, onRefresh, overlay, title, subtit
       // Never past the point where the field's own top would leave the visible area.
       const room = kbTop - space.sm;
       const delta = Math.min(y + h + REVEAL_BELOW - room, y - (top + space.lg));
-      if (delta > 0) scroller.current?.scrollTo({ y: offset.current + delta, animated: true });
+      if (delta > 0) scroller.current?.scrollTo({ y: scrollY.get() + delta, animated: true });
     });
-  }, [top]);
+  }, [top, scroller, scrollY]);
   useEffect(() => {
     // After a frame: the extra bottom room below has to exist before there is anywhere to scroll to.
     const show = Keyboard.addListener('keyboardDidShow', (e) => { keyboardTop.current = e.endCoordinates.screenY; setKeyboardUp(true); setTimeout(reveal, 60); });
     const hide = Keyboard.addListener('keyboardDidHide', () => { keyboardTop.current = null; setKeyboardUp(false); });
     return () => { show.remove(); hide.remove(); };
   }, [reveal]);
-  // Where the content is scrolled to, for scrolling on from there.
-  useEffect(() => {
-    const id = scrollY.addListener(({ value }) => { offset.current = value; });
-    return () => scrollY.removeListener(id);
-  }, [scrollY]);
+  const headerBg = useAnimatedStyle(() => ({ opacity: interpolate(scrollY.get(), [0, space.lg], [0, 1], Extrapolation.CLAMP) }));
+  const titleBarBg = useAnimatedStyle(() => ({ opacity: interpolate(scrollY.get(), [COLLAPSE_FROM, BAR_SOLID], [0, 1], Extrapolation.CLAMP) }));
+  const titleBarText = useAnimatedStyle(() => ({ opacity: interpolate(scrollY.get(), [BAR_SOLID, COLLAPSE_TO], [0, 1], Extrapolation.CLAMP) }));
   const onFocusField = useCallback((input: TextInput | null) => {
     focused.current = input;
     // Moving between fields with the keyboard already up fires no keyboard event.
@@ -83,10 +91,7 @@ export function Screen({ children, refreshing, onRefresh, overlay, title, subtit
         // M3 top app bar: flat on the surface at rest, surfaceContainer once content scrolls under
         // it, so the form no longer looks cut off at a bare edge. Runs to the top edge.
         <View style={{ paddingTop: insets.top }}>
-          <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, {
-            backgroundColor: colors.surfaceContainer,
-            opacity: scrollY.interpolate({ inputRange: [0, space.lg], outputRange: [0, 1], extrapolate: 'clamp' }),
-          }]} />
+          <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: colors.surfaceContainer }, headerBg]} />
           {header}
         </View>
       ) : <View style={{ height: insets.top }} />}
@@ -96,9 +101,9 @@ export function Screen({ children, refreshing, onRefresh, overlay, title, subtit
             ref={scroller}
             keyboardShouldPersistTaps="handled"
             scrollEventThrottle={16}
-            onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true })}
+            onScroll={onScroll}
             // With the keyboard up there must be something left to scroll, or a short form cannot lift its last field.
-            contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: (overlay ? 104 : space.xxxl) + insets.bottom + (keyboardUp ? REVEAL_BELOW : 0) }}
+            contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: (overlay ? 104 : space.xxxl) + (tabBarClearance || insets.bottom) + (keyboardUp ? REVEAL_BELOW : 0) }}
             // The native Android indicator; it cannot be swapped for the Expressive one, so it is tinted from the tokens.
             refreshControl={onRefresh ? (
               <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} colors={[colors.primary]} progressBackgroundColor={colors.surfaceContainerHigh} />
@@ -121,11 +126,8 @@ export function Screen({ children, refreshing, onRefresh, overlay, title, subtit
             position: 'absolute', top: 0, left: 0, right: 0, minHeight: 56 + insets.top, paddingTop: insets.top, justifyContent: 'center', paddingHorizontal: space.lg,
           }}
         >
-          <Animated.View style={[StyleSheet.absoluteFill, {
-            backgroundColor: colors.surfaceContainer,
-            opacity: scrollY.interpolate({ inputRange: [COLLAPSE_FROM, BAR_SOLID], outputRange: [0, 1], extrapolate: 'clamp' }),
-          }]} />
-          <Animated.View style={{ opacity: scrollY.interpolate({ inputRange: [BAR_SOLID, COLLAPSE_TO], outputRange: [0, 1], extrapolate: 'clamp' }) }}>
+          <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.surfaceContainer }, titleBarBg]} />
+          <Animated.View style={titleBarText}>
             <Text variant="titleLarge" numberOfLines={1}>{title}</Text>
           </Animated.View>
         </Animated.View>
