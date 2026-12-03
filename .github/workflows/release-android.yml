@@ -63,6 +63,13 @@ jobs:
         env:
           LAST_MAUI_VERSION_CODE: 7
         run: |
+          # Settings shows app.json's version (Constants.expoConfig), not versionName, so a tag that
+          # disagrees with it ships an app that reports the wrong version.
+          APP_VERSION=$(node -p "require('./app.json').expo.version")
+          if [ "$APP_VERSION" != "${GITHUB_REF_NAME#v}" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match Android/app.json version $APP_VERSION. Bump app.json first."
+            exit 1
+          fi
           if [ "$GITHUB_RUN_NUMBER" -le "$LAST_MAUI_VERSION_CODE" ]; then
             echo "::error::versionCode $GITHUB_RUN_NUMBER would not upgrade MAUI installs (last: $LAST_MAUI_VERSION_CODE). Add an offset."
             exit 1

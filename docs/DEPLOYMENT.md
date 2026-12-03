@@ -18,7 +18,8 @@ repo is iOS-specific enough to block adding it later.
 | Outbound SMTP | Brevo relay | 300 emails/day |
 | Exchange rates | open.er-api.com (ExchangeRate-API open access) | no key, no account — already hardcoded in `Program.cs`; terms ask for attribution |
 | Android APK + AAB | GitHub Releases | unlimited |
-| Privacy policy, account deletion page | GitHub Pages (`site/`, `.github/workflows/pages.yml`) | unlimited for a public repo |
+| Landing page, privacy policy, account deletion page | GitHub Pages (`site/`, `.github/workflows/pages.yml`) | unlimited for a public repo |
+| Website visit counts | Cloudflare Web Analytics (JS snippet in each `site/` page) | free, cookie-free |
 | Keep-warm ping | cron-job.org | 5-minute interval |
 | Traces and metrics (optional) | Middleware.io, over OTLP | free tier |
 
@@ -347,6 +348,8 @@ with `cd Android && npx expo prebuild --platform android && cd android && ./grad
   build time — a shipped APK cannot be repointed, and moving hosts means a new release.
 - **`versionCode` comes from the run number** and `versionName` from the tag (`v1.2.3` → `1.2.3`).
   Android refuses an in-place upgrade unless the version code strictly increases.
+- **The tag must match `version` in `Android/app.json`**, or the build fails. Settings shows the
+  app.json version, so bump it in a PR before tagging.
 - **It re-signs with `apksigner`.** The generated Gradle project signs release builds with the debug
   key; the workflow replaces that signature with the production keystore.
 
