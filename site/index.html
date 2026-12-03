@@ -78,6 +78,17 @@
   .shots figcaption { margin-top: 12px; font-size: 14px; color: var(--muted); }
   .shots figcaption strong { display: block; color: var(--ink); font-size: 15px; }
 
+  /* Demo video */
+  .demo { display: grid; grid-template-columns: minmax(0, 360px) 1fr; gap: 40px; align-items: start; margin-top: 28px; }
+  .demo .phone { padding: 8px; }
+  .demo video { display: block; width: 100%; height: auto; border-radius: 28px; background: #0b0a1f; }
+  .chapters { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .chapters button { width: 100%; display: flex; gap: 14px; align-items: baseline; text-align: left; font: inherit; color: var(--ink);
+    background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 12px 16px; cursor: pointer; }
+  .chapters button:hover, .chapters button:focus-visible { border-color: var(--violet); }
+  .chapters time { color: var(--violet); font-variant-numeric: tabular-nums; font-weight: 700; min-width: 3ch; }
+  .chapters span { color: var(--muted); font-size: 14px; display: block; }
+
   /* Join */
   .join { background: linear-gradient(160deg, color-mix(in srgb, var(--violet) 14%, var(--bg)), var(--bg)); }
   .note { margin-top: 20px; padding: 16px 20px; border-radius: 18px; background: color-mix(in srgb, var(--amber) 12%, var(--surface)); border: 1px solid color-mix(in srgb, var(--amber) 35%, transparent); font-size: 15px; }
@@ -96,6 +107,8 @@
     .hero .wrap { grid-template-columns: 1fr; }
     .hero .phone { margin: 8px auto 0; transform: none; max-width: 280px; }
     .grid { grid-template-columns: 1fr 1fr; }
+    .demo { grid-template-columns: 1fr; }
+    .demo .phone { max-width: 340px; margin: 0 auto; width: 100%; }
   }
   @media (max-width: 560px) {
     section { padding: 40px 0; }
@@ -124,7 +137,7 @@
           and shows what you really spend each month, even when you pay in more than one currency.</p>
         <div class="actions">
           <a class="btn btn-primary" href="https://play.google.com/store/apps/details?id=com.subvora.mobile" target="_blank" rel="noopener">Get it on Google Play</a>
-          <a class="btn btn-tonal" href="#screens">See the app</a>
+          <a class="btn btn-tonal" href="#demo">Watch the demo</a>
         </div>
         <p class="meta">Android 7.0 or newer · Free · No ads, no tracking SDKs</p>
       </div>
@@ -151,6 +164,29 @@
           <p>Start typing "Netflix" or "Spotify" and SubVora suggests the service, its logo and its category.</p></div>
         <div class="card"><div class="icon" aria-hidden="true">📴</div><h3>Readable offline</h3>
           <p>Your last synced list and totals stay on the phone, so you can check them without a connection.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="demo">
+    <div class="wrap">
+      <h2>See it in action</h2>
+      <p class="lead">A two-minute walk through the app: adding a subscription, tracking what you spend, and your account settings.</p>
+      <div class="demo">
+        <div class="phone"><video id="demo-video" controls playsinline preload="none" width="720" height="1280"
+          poster="video/subvora-demo-poster.webp" aria-label="SubVora app demo">
+          <source src="video/subvora-demo.mp4" type="video/mp4"></video></div>
+        <ol class="chapters" aria-label="Jump to a part of the demo">
+          <li><button type="button" data-t="0"><time>0:00</time><div>Sign in<span>Your subscriptions, synced to your account</span></div></button></li>
+          <li><button type="button" data-t="8.5"><time>0:08</time><div>Your monthly spend<span>Switch between week, month and year</span></div></button></li>
+          <li><button type="button" data-t="20.5"><time>0:20</time><div>Where it goes<span>Spend by category and by payment source</span></div></button></li>
+          <li><button type="button" data-t="34.5"><time>0:34</time><div>Add a subscription<span>Type a name, pick the match, set cost, cycle and card</span></div></button></li>
+          <li><button type="button" data-t="61"><time>1:01</time><div>Mark a charge paid<span>Or cancel and delete from the menu</span></div></button></li>
+          <li><button type="button" data-t="74"><time>1:14</time><div>Sort and search<span>By due date, category or cost</span></div></button></li>
+          <li><button type="button" data-t="90.5"><time>1:30</time><div>Your account<span>Change password, sign out or delete your account</span></div></button></li>
+          <li><button type="button" data-t="97.5"><time>1:37</time><div>Payment sources<span>See what each card pays, and add a new one</span></div></button></li>
+          <li><button type="button" data-t="113.5"><time>1:53</time><div>Home currency<span>Every total converts; amounts stay as billed</span></div></button></li>
+        </ol>
       </div>
     </div>
   </section>
@@ -228,5 +264,12 @@
   </div>
 </footer>
 
+<script>
+  const demo = document.getElementById('demo-video');
+  document.querySelectorAll('.chapters button').forEach(b => b.addEventListener('click', () => {
+    const seek = () => { demo.currentTime = Number(b.dataset.t); demo.play(); };
+    if (demo.readyState >= 1) seek(); else { demo.addEventListener('loadedmetadata', seek, { once: true }); demo.load(); }
+  }));
+</script>
 </body>
 </html>
