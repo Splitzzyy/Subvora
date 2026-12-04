@@ -47,6 +47,7 @@
   .pill::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; vertical-align: 1px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 0 rgba(34, 197, 94, .6); animation: live 2s infinite; }
   @keyframes live { 70% { box-shadow: 0 0 0 6px rgba(34, 197, 94, 0); } 100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); } }
   header nav { margin-left: auto; }
+  .pill, .btn { white-space: nowrap; }
 
   .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 22px; border-radius: 999px; font-weight: 700; text-decoration: none; transition: transform .15s; }
   .btn:hover { transform: translateY(-1px); }
@@ -60,6 +61,8 @@
   .hero h1 span { background: linear-gradient(90deg, var(--violet), var(--cyan)); -webkit-background-clip: text; background-clip: text; color: transparent; }
   .hero .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
   .hero .meta { margin-top: 18px; color: var(--muted); font-size: 14px; }
+  .ph-badge { display: inline-block; max-width: 100%; margin-top: 16px; }
+  .ph-badge img { width: 250px; max-width: 100%; height: auto; }
 
   .phone { border-radius: 34px; padding: 10px; background: #050412; box-shadow: var(--shadow); }
   .phone img { border-radius: 26px; width: 100%; height: auto; }
@@ -115,6 +118,7 @@
     .grid { grid-template-columns: 1fr; }
     header .pill .long { display: none; }
   }
+  @media (max-width: 359px) { header .pill { display: none; } }
   @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .btn { transition: none; } .pill::before { animation: none; } }
 </style>
 <!-- Cloudflare Web Analytics: cookie-free page-view counts. The token is a public site key, not a secret. -->
@@ -142,6 +146,9 @@
           <a class="btn btn-tonal" href="#demo">Watch the demo</a>
         </div>
         <p class="meta">Android 7.0 or newer · Free · No ads, no tracking SDKs</p>
+        <a class="ph-badge" href="https://www.producthunt.com/products/subvora?embed=true&amp;utm_source=badge-featured&amp;utm_medium=badge&amp;utm_campaign=badge-subvora" target="_blank" rel="noopener noreferrer"><picture>
+          <source media="(prefers-color-scheme: dark)" srcset="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1341585&amp;theme=dark&amp;t=1796375250730">
+          <img alt="SubVora - Track subscriptions, get warned before every renewal | Product Hunt" width="250" height="54" src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1341585&amp;theme=light&amp;t=1796375238264"></picture></a>
       </div>
       <div class="phone"><img src="screens/overview.webp" width="540" height="1150"
         alt="SubVora's Overview screen: monthly spend of ₹5,291.63 and a Due soon list with Spotify overdue, Swiggy One, YouTube Premium, an Adobe Lightroom trial and Notion"></div>
