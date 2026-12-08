@@ -117,9 +117,9 @@ This repo blocks commits/pushes that introduce secrets, via [`detect-secrets`](h
 
 ## Working Guidelines
 
-Behavioral guidelines to reduce common LLM coding mistakes. The project-specific rules above take precedence where the two overlap.
+Behavioral guidelines to reduce common coding mistakes. They rank below every rule above: where the two disagree, the rule above wins, including the Architectural Rules, the no-AI-attribution rule and the secret-scanning hard stop.
 
-**Tradeoff:** These guidelines bias toward caution over speed. For trivial tasks, use judgment.
+**Tradeoff:** These guidelines bias toward caution over speed. For trivial tasks, use judgment, but the hard rules above apply to every task, trivial or not.
 
 ### 1. Think Before Coding
 
@@ -130,6 +130,7 @@ Before implementing:
 - If multiple interpretations exist, present them - don't pick silently.
 - If a simpler approach exists, say so. Push back when warranted.
 - If something is unclear, stop. Name what's confusing. Ask.
+- Exception: AI attribution is dropped silently, as Conventions says, without asking.
 
 ### 2. Simplicity First
 
@@ -151,13 +152,13 @@ When editing existing code:
 - Don't "improve" adjacent code, comments, or formatting.
 - Don't refactor things that aren't broken.
 - Match existing style, even if you'd do it differently.
-- If you notice unrelated dead code, mention it - don't delete it.
+- If you notice unrelated dead code, mention it - don't delete it. The retired MAUI projects and the `pgvector` test image are kept on purpose; they are not dead code.
 
 When your changes create orphans:
 - Remove imports/variables/functions that YOUR changes made unused.
 - Don't remove pre-existing dead code unless asked.
 
-The test: Every changed line should trace directly to the user's request.
+The test: Every changed line should trace directly to the user's request. Companion edits that the rules above require count as part of the request, not scope creep: an API contract change also updates `Android/src/api/types.ts`, a new `billing_cycle_type` member needs a migration and the client's `BillingCycle` union, a new table with a `user_id` needs `OnDelete(DeleteBehavior.Cascade)`, and a changed table purpose or design decision updates `docs/Design.md`.
 
 ### 4. Goal-Driven Execution
 
